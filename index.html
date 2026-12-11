@@ -175,17 +175,9 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 <div id="pfmenu" class="hidden"></div>
 <div id="sync-modal" class="modal hidden"><div class="box">
   <h3>Синхронизация мнений через GitHub</h3>
-  <p class="hint">Мнения хранятся в файле в репозитории — <b>обязательно приватном и отдельном от сайта</b>: сам сайт открыт всем, у кого есть ссылка. Без синхронизации мнения живут только в этом браузере. Все, у кого есть доступ к репозиторию и свой токен, работают с одними данными: правки сливаются по игрокам, побеждает более свежая.</p>
   <label>Репозиторий (владелец/имя)<input id="s-repo" type="text" placeholder="user/pc-opinions" autocomplete="off"></label>
   <label>Токен GitHub <span id="s-tokhint"></span><span id="s-token-slot"></span></label>
   <div id="s-who" class="hint"></div>
-  <details><summary>Как получить токен и дать доступ другим</summary><ol>
-    <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
-    <li>Repository access: Only select repositories → ваш репозиторий. Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
-    <li>Другим участникам: в репозитории Settings → Collaborators → Add people. Каждый создаёт свой токен и вводит его у себя. Токен хранится только в его браузере (localStorage) и уходит только на api.github.com.</li>
-    <li>Подпись правок ставится сама: если у каждого свой аккаунт GitHub — это его логин. Если раздаёте несколько токенов со своего аккаунта, положите в репозиторий файл <b>pc_tokens.json</b> вида <code>{"sha256-хеш-токена": "Имя"}</code> — тогда подпись берётся оттуда (хеш: <code>python -c "import hashlib;print(hashlib.sha256(b'ТОКЕН').hexdigest())"</code>).</li>
-    <li>Если fine-grained токен не видит чужой личный репозиторий, возьмите classic-токен со scope <b>repo</b> или переместите репозиторий в организацию.</li>
-  </ol></details>
   <div id="s-msg" class="hint"></div>
   <div class="toolbar"><button class="pri" id="s-run">Сохранить и синхронизировать</button><button id="s-close">Закрыть</button></div>
 </div></div>
