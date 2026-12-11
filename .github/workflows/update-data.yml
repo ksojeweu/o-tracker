@@ -45,11 +45,31 @@ jobs:
           git add data
           if git diff --cached --quiet; then
             echo "Данные не изменились"
-          else
-            git commit -m "data: update $(date -u +%F)"
-            git pull --rebase origin main
-            git push
+            exit 0
           fi
+          # data/ целиком пересоздаётся при каждом запуске, поэтому конфликты не мержим:
+          # берём свежесобранный data/ поверх актуального main (и актуальные index.html/backend.js для деплоя)
+          rm -rf /tmp/data_new && cp -r data /tmp/data_new
+          ok=0
+          for i in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            rm -rf data && cp -r /tmp/data_new data
+            git add -A data
+            if git diff --cached --quiet; then
+              echo "В main уже лежат те же данные"
+              ok=1
+              break
+            fi
+            git commit -m "data: update $(date -u +%F)"
+            if git push origin HEAD:main; then
+              ok=1
+              break
+            fi
+            echo "push не прошёл (попытка $i), пробую ещё раз"
+            sleep 5
+          done
+          [ "$ok" = 1 ]
 
       - name: Collect site files
         run: |
