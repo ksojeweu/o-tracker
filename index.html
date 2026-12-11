@@ -184,15 +184,13 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <h3>Синхронизация мнений через GitHub</h3>
   <p class="hint">Мнения хранятся в файле в репозитории — <b>обязательно приватном и отдельном от сайта</b>: сам сайт открыт всем, у кого есть ссылка. Без синхронизации мнения живут только в этом браузере. Все, у кого есть доступ к репозиторию и свой токен, работают с одними данными: правки сливаются по игрокам, побеждает более свежая.</p>
   <label>Репозиторий (владелец/имя)<input id="s-repo" type="text" placeholder="user/pc-opinions" autocomplete="off"></label>
-  <label>Ветка (пусто — основная)<input id="s-branch" type="text" placeholder="main" autocomplete="off"></label>
-  <label>Файл в репозитории<input id="s-path" type="text" placeholder="pc_opinions.json" autocomplete="off"></label>
-  <label>Ваше имя (для подписи коммитов)<input id="s-user" type="text" autocomplete="off"></label>
   <label>Токен GitHub <span id="s-tokhint"></span><input id="s-token" type="password" autocomplete="off"></label>
-  <label class="chk"><input id="s-auto" type="checkbox" checked>синхронизировать автоматически (после правок и раз в минуту)</label>
+  <div id="s-who" class="hint"></div>
   <details><summary>Как получить токен и дать доступ другим</summary><ol>
     <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
     <li>Repository access: Only select repositories → ваш репозиторий. Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
     <li>Другим участникам: в репозитории Settings → Collaborators → Add people. Каждый создаёт свой токен и вводит его у себя. Токен хранится только в его браузере (localStorage) и уходит только на api.github.com.</li>
+    <li>Подпись правок ставится сама: если у каждого свой аккаунт GitHub — это его логин. Если раздаёте несколько токенов со своего аккаунта, положите в репозиторий файл <b>pc_tokens.json</b> вида <code>{"sha256-хеш-токена": "Имя"}</code> — тогда подпись берётся оттуда (хеш: <code>python -c "import hashlib;print(hashlib.sha256(b'ТОКЕН').hexdigest())"</code>).</li>
     <li>Если fine-grained токен не видит чужой личный репозиторий, возьмите classic-токен со scope <b>repo</b> или переместите репозиторий в организацию.</li>
   </ol></details>
   <div id="s-msg" class="hint"></div>
@@ -756,8 +754,8 @@ async function syncPoll(){
 }
 setInterval(syncPoll,15000);
 function fillSync(st){
-  $('#s-repo').value=st.repo; $('#s-branch').value=st.branch; $('#s-path').value=st.path; $('#s-user').value=st.user;
-  $('#s-auto').checked=st.auto; $('#s-token').value='';
+  $('#s-repo').value=st.repo; $('#s-token').value='';
+  $('#s-who').textContent=st.user?'Подпись правок: '+st.user:'';
   $('#s-tokhint').textContent=st.tokenSet?'(сохранён; оставьте пустым, чтобы не менять)':'';
   $('#s-msg').textContent=st.error||''; $('#s-msg').className='hint'+(st.error?' err':'');
 }
@@ -766,10 +764,9 @@ $('#s-close').onclick=()=>$('#sync-modal').classList.add('hidden');
 $('#sync-modal').onclick=e=>{if(e.target.id==='sync-modal')$('#sync-modal').classList.add('hidden');};
 $('#s-run').onclick=async()=>{
   const msg=$('#s-msg'), btn=$('#s-run'); btn.disabled=true; msg.className='hint'; msg.textContent='сохраняю настройки и синхронизирую...';
-  await api('/api/sync/config',{repo:$('#s-repo').value,branch:$('#s-branch').value,path:$('#s-path').value,user:$('#s-user').value,
-    token:$('#s-token').value,auto:$('#s-auto').checked});
+  await api('/api/sync/config',{repo:$('#s-repo').value,token:$('#s-token').value});
   const st=await api('/api/sync/run',{}); paintSync(st);
-  if(st.ok){msg.textContent='Готово: данные синхронизированы.'; if(DATA){await fetchOps();renderAll();} $('#s-token').value='';}
+  if(st.ok){msg.textContent='Готово: данные синхронизированы.'; $('#s-who').textContent=st.user?'Подпись правок: '+st.user:''; if(DATA){await fetchOps();renderAll();} $('#s-token').value='';}
   else{msg.textContent=st.error||'не удалось синхронизировать'; msg.className='hint err';}
   btn.disabled=false;
 };
