@@ -12,20 +12,25 @@
     GL_TOP      сколько первых мест Global Demonlist брать (по умолчанию 500).
     DATA_DIR    куда писать (по умолчанию ../data рядом со скриптом).
 
-Что получается:
-    data/meta.json        время обновления и счётчики
-    data/demons.json      лист Pointercrate: позиция -> демон
-    data/gl_levels.json   уровни Global (первые GL_TOP мест + все, что есть на Pointercrate)
-    data/pc/<id>.json     рекорды демона Pointercrate  [[id игрока, ник, процент, видео], ...]
-    data/gl/<id>.json     рекорды уровня Global        [[id игрока, ник, процент, видео], ...]
-    data/yt_dates.json    id видео YouTube -> дата публикации (ГГГГ-ММ-ДД, "" если не удалось узнать)
-    data/ext.json         сопоставление игроков (links.json + fix.json из gd-rating)
+Что получается (уровни - по ВНУТРИИГРОВОМУ ID, игроки - по ключам из links.json):
+    data/meta.json          время обновления и счётчики
+    data/levels.json        {<id уровня>: {id, name, level_id, pc: {id, position, video, verifier}|null,
+                                           gl: {id, placement, verifier}|null}}
+                            id уровня = внутриигровой ID. Если его нет (или он повторяется), запасной id:
+                            -<id демона Pointercrate> или -(100000000 + <id уровня Global>)
+    data/levels/<id>.json   {"pc": [[ключ игрока, процент, видео], ...], "gl": [[ключ игрока, процент, видео], ...]}
+    data/players.json       {ключ игрока: [ник, [id аккаунтов Pointercrate]]}
+                            ключ - как в links.json: id глобала (цифры) или pc<id>, если аккаунта на глобале нет;
+                            слияния аккаунтов из fix.json уже применены
+    data/yt_dates.json      id видео YouTube -> дата публикации (ГГГГ-ММ-ДД, "" если не удалось узнать)
+    data/ext.json           {"bad": {ключ игрока: [видео, которые не засчитывать]}} (fix.json -> removals)
 
 Разбор ответов сайтов - те же функции, что в pc_overlap.py, поэтому результат у них один и тот же.
 """
 import json
 import os
 import re
+import shutil
 import sys
 import threading
 import time
@@ -43,6 +48,7 @@ GL_BASE = "https://api.demonlist.org"
 GL_LIMIT = 50
 RAW = "https://raw.githubusercontent.com/ksojeweu/gd-rating/refs/heads/main/"
 YT_URL = "https://www.googleapis.com/youtube/v3/videos"
+GL_FALLBACK = 10 ** 8   # запасной id уровня Global без внутриигрового id: -(GL_FALLBACK + id)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("DATA_DIR") or os.path.join(HERE, "data")
@@ -230,12 +236,16 @@ def load_ext():
             pc2key[str(pid)] = ck
         if ck == k or ck not in names:
             names[ck] = v.get("_name") or names.get(ck, "")
+    key2pc = {}
+    for pid, key in pc2key.items():
+        if pid.isdigit():
+            key2pc.setdefault(key, set()).add(int(pid))
     bad = {}
     for r in fix.get("removals") or []:
         if r.get("user") is None or not r.get("videos"):
             continue
         bad.setdefault(str(canon(int(r["user"]))), []).extend(r["videos"])
-    return {"pc2key": pc2key, "names": names, "merge": {str(a): b for a, b in merge.items()}, "bad": bad}
+    return {"canon": canon, "pc2key": pc2key, "names": names, "key2pc": key2pc, "bad": bad}
 
 
 # ---------------------------------------------------------------- YouTube
@@ -264,6 +274,15 @@ def yt_dates(ids, key, cache):
     return len(todo)
 
 
+def ingame_id(x):
+    """Внутриигровой id как положительное число или None."""
+    try:
+        n = int(x)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
 # ---------------------------------------------------------------- основной проход
 def main():
     gl_top = int(os.environ.get("GL_TOP") or 500)
@@ -276,6 +295,23 @@ def main():
 
     log("links.json и fix.json...")
     ext = load_ext()
+    canon, pc2key = ext["canon"], ext["pc2key"]
+
+    def key_pc(pid):    # ключ игрока по аккаунту Pointercrate
+        return pc2key.get(str(pid)) or f"pc{pid}"
+
+    def key_gl(uid):    # ключ игрока по аккаунту Global (с учётом слияний из fix.json)
+        return str(canon(int(uid)))
+
+    players = {}   # ключ -> {"name": ник с сайта, "pc": {id аккаунтов Pointercrate}}
+
+    def reg(key, name, pc_id=None):
+        p = players.setdefault(key, {"name": "", "pc": set()})
+        if name and not p["name"]:
+            p["name"] = name
+        if pc_id is not None:
+            p["pc"].add(int(pc_id))
+        return key
 
     # уровни Global: первые gl_top мест + копии демонов Pointercrate (по внутриигровому id)
     log(f"Уровни Global (первые {gl_top} мест), потоков: {WORKERS}...")
@@ -297,51 +333,103 @@ def main():
             gl_levels[lv["id"]] = lv
     log(f"  уровней Global: {len(gl_levels)}")
 
-    write_json("demons.json", {str(p): d for p, d in demons.items()})
-    write_json("gl_levels.json", sorted(gl_levels.values(), key=lambda l: (l["placement"] is None, l["placement"] or 0, l["id"])))
-    write_json("ext.json", ext)
+    # единый список уровней: ключ - внутриигровой id
+    levels, by_ingame = {}, {}
+    for d in sorted(demons.values(), key=lambda x: x["position"]):
+        n = ingame_id(d.get("level_id"))
+        lid = n if n is not None and n not in levels else -d["id"]
+        v = d.get("verifier")
+        levels[lid] = {
+            "id": lid, "name": d["name"], "level_id": n,
+            "pc": {"id": d["id"], "position": d["position"], "video": d.get("video"),
+                   "verifier": {"key": reg(key_pc(v["id"]), v["name"], v["id"]), "name": v["name"]} if v else None},
+            "gl": None,
+        }
+        if n is not None and lid == n:
+            by_ingame[n] = lid
+    for g in sorted(gl_levels.values(), key=lambda l: (l["placement"] is None, l["placement"] or 0, l["id"])):
+        n = ingame_id(g.get("level_id"))
+        lid = by_ingame.get(n) if n is not None else None
+        if lid is not None and levels[lid]["gl"] is not None:
+            lid = None   # у двух уровней Global один внутриигровой id - вторая копия получает запасной id
+        if lid is None:
+            lid = n if n is not None and n not in levels else -(GL_FALLBACK + g["id"])
+            levels[lid] = {"id": lid, "name": g["name"], "level_id": n, "pc": None, "gl": None}
+        v = g.get("verifier")
+        levels[lid]["gl"] = {
+            "id": g["id"], "placement": g["placement"],
+            "verifier": {"key": reg(key_gl(v["id"]), v["name"]), "name": v["name"], "video": v.get("video")} if v else None,
+        }
+    n_both = sum(1 for l in levels.values() if l["pc"] and l["gl"])
+    log(f"  уровней всего: {len(levels)} (на обоих листах: {n_both})")
+
+    write_json("ext.json", {"bad": ext["bad"]})
 
     videos = set()
-    for d in demons.values():
-        videos.add(youtube_id(d.get("video")))
-    for lv in gl_levels.values():
-        videos.add(youtube_id((lv.get("verifier") or {}).get("video")))
+    for l in levels.values():
+        if l["pc"]:
+            videos.add(youtube_id(l["pc"]["video"]))
+        if l["gl"] and l["gl"]["verifier"]:
+            videos.add(youtube_id(l["gl"]["verifier"]["video"]))
 
+    def old_part(lid, part):
+        """Если запрос не удался - берём прошлую версию из файла."""
+        return (read_json(os.path.join(DATA, f"levels/{lid}.json"), {}) or {}).get(part, [])
+
+    rec_pc, rec_gl = {}, {}
     log("Рекорды Pointercrate...")
-    keep_pc = set()
-    dl = sorted(demons.values(), key=lambda x: x["position"])
-    for d, recs in zip(dl, pmap(lambda d: pc_records(d["id"]), dl, "Pointercrate")):
-        rel = f"pc/{d['id']}.json"
-        keep_pc.add(rel)
+    pcl = sorted((l for l in levels.values() if l["pc"]), key=lambda l: l["pc"]["position"])
+    for l, recs in zip(pcl, pmap(lambda l: pc_records(l["pc"]["id"]), pcl, "Pointercrate")):
         if isinstance(recs, RuntimeError):
-            log(f"  не получилось: #{d['position']} {d['name']}: {recs}")
-            failed.append(f"Pointercrate: {d['name']}")
-            recs = read_json(os.path.join(DATA, rel), [])
+            log(f"  не получилось: #{l['pc']['position']} {l['name']}: {recs}")
+            failed.append(f"Pointercrate: {l['name']}")
+            rec_pc[l["id"]] = old_part(l["id"], "pc")
         else:
-            write_json(rel, recs)
-        videos.update(youtube_id(r[3]) for r in recs)
+            rec_pc[l["id"]] = [[reg(key_pc(pid), name, pid), progress, video] for pid, name, progress, video in recs]
+        videos.update(youtube_id(r[2]) for r in rec_pc[l["id"]])
 
     log("Рекорды Global...")
-    keep_gl = set()
-    ll = sorted(gl_levels.values(), key=lambda l: l["placement"] or 10 ** 9)
-    for lv, recs in zip(ll, pmap(lambda l: gl_records(l["id"]), ll, "Global")):
-        rel = f"gl/{lv['id']}.json"
-        keep_gl.add(rel)
+    gll = sorted((l for l in levels.values() if l["gl"]), key=lambda l: l["gl"]["placement"] or 10 ** 9)
+    for l, recs in zip(gll, pmap(lambda l: gl_records(l["gl"]["id"]), gll, "Global")):
         if isinstance(recs, RuntimeError):
-            log(f"  не получилось: {lv['name']}: {recs}")
-            failed.append(f"Global: {lv['name']}")
-            recs = read_json(os.path.join(DATA, rel), [])
+            log(f"  не получилось: {l['name']}: {recs}")
+            failed.append(f"Global: {l['name']}")
+            rec_gl[l["id"]] = old_part(l["id"], "gl")
         else:
-            write_json(rel, recs)
-        videos.update(youtube_id(r[3]) for r in recs)
+            rec_gl[l["id"]] = [[reg(key_gl(uid), name), percent, video] for uid, name, percent, video in recs]
+        videos.update(youtube_id(r[2]) for r in rec_gl[l["id"]])
 
-    # лишние файлы (уровни, которые ушли из листа)
-    for sub, keep in (("pc", keep_pc), ("gl", keep_gl)):
-        folder = os.path.join(DATA, sub)
-        if os.path.isdir(folder):
-            for name in os.listdir(folder):
-                if f"{sub}/{name}" not in keep:
-                    os.remove(os.path.join(folder, name))
+    # файлы уровней
+    keep = set()
+    for lid in levels:
+        pc_r, gl_r = rec_pc.get(lid, []), rec_gl.get(lid, [])
+        if pc_r or gl_r:
+            rel = f"levels/{lid}.json"
+            keep.add(rel)
+            write_json(rel, {"pc": pc_r, "gl": gl_r})
+    folder = os.path.join(DATA, "levels")
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):      # лишние файлы (уровни, которые ушли из листа)
+            if f"levels/{name}" not in keep:
+                os.remove(os.path.join(folder, name))
+    write_json("levels.json", {str(lid): levels[lid] for lid in sorted(levels)})
+
+    # игроки: ник из links.json (если есть), иначе с сайта; аккаунты Pointercrate - из links.json + увиденные в рекордах
+    out_players = {}
+    for key, p in players.items():
+        pcs = sorted(p["pc"] | ext["key2pc"].get(key, set()))
+        out_players[key] = [ext["names"].get(key) or p["name"] or key, pcs]
+    write_json("players.json", out_players)
+    log(f"  игроков: {len(out_players)}")
+
+    # прошлый формат (папки pc/, gl/ и два файла со списками уровней) больше не нужен
+    for old in ("pc", "gl"):
+        shutil.rmtree(os.path.join(DATA, old), ignore_errors=True)
+    for old in ("demons.json", "gl_levels.json"):
+        try:
+            os.remove(os.path.join(DATA, old))
+        except OSError:
+            pass
 
     videos.discard(None)
     dates_path = os.path.join(DATA, "yt_dates.json")
@@ -362,7 +450,8 @@ def main():
 
     write_json("meta.json", {
         "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "gl_top": gl_top, "demons": len(demons), "gl_levels": len(gl_levels),
+        "gl_top": gl_top, "demons": len(demons), "gl_levels": len(gl_levels), "levels": len(levels),
+        "players": len(out_players),
         "videos": len(videos), "videos_dated": sum(1 for v in videos if cache.get(v)),
         "failed": failed,
     })
