@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pointercrate overlap</title>
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--card:#f4f4f6;--line:#dcdce0;--acc:#4f46e5;
+--up:#c2410c;--upbg:#ffedd5;--down:#1d4ed8;--downbg:#dbeafe;--unk:#52525b;--unkbg:#e4e4e7;--tgt:#fef3c7}
+@media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#ececf0;--mut:#9a9aa3;--card:#232328;--line:#3a3a42;--acc:#818cf8;
+--up:#fdba74;--upbg:#4a2a12;--down:#93c5fd;--downbg:#172554;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+header label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+header input[type=number]{width:84px}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.num{align-self:flex-start;display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden;transition:border-color .15s}
+.num:hover,.num:focus-within{border-color:var(--acc)}
+.num input[type=number]{width:62px;border:0;border-radius:0;background:transparent;outline:none}
+.num .st{display:flex;flex-direction:column;border-left:1px solid var(--line)}
+.num .st button{flex:1;width:24px;padding:0;border:0;border-radius:0;background:transparent;color:var(--mut);display:flex;align-items:center;justify-content:center;line-height:0;transition:background .12s,color .12s}
+.num .st button+button{border-top:1px solid var(--line)}
+.num .st button:hover{background:var(--acc);color:#fff}
+.num .st svg{width:10px;height:10px}
+.dd-wrap{display:inline-flex;align-items:center;gap:8px}
+.dd{position:relative;display:inline-block}
+.dd-btn{display:inline-flex;align-items:center;gap:8px;padding:5px 9px 5px 12px;border-radius:8px}
+.dd-btn svg{width:12px;height:12px;transition:transform .15s}
+.dd.open .dd-btn{border-color:var(--acc)}
+.dd.open .dd-btn svg{transform:rotate(180deg)}
+.dd-list{position:absolute;left:0;top:calc(100% + 4px);min-width:100%;z-index:30;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0005}
+.dd-opt{padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.dd-opt:hover{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.dd-opt.on{color:var(--acc);font-weight:600}
+.chk{flex-direction:row!important;align-items:center;gap:5px!important;padding-bottom:6px}
+.srcbox{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
+.srcbox div{display:flex;gap:4px}
+.srcbox button{font-size:12px;color:var(--fg);padding:2px 7px}
+.srcbox button.on{border-color:var(--acc);background:var(--acc);color:#fff}
+#lvlpick{position:fixed;z-index:40;width:min(300px,92vw);padding:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0005}
+#lvlpick input{width:100%}
+#lvllist{max-height:300px;overflow:auto;margin-top:6px}
+#lvlpick .hint{margin:6px 4px 0}
+input,button{font:inherit;color:inherit}
+input[type=number],input[type=search]{padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+button{padding:5px 11px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+#status{color:var(--mut);font-size:13px;padding-bottom:6px}
+#status.err{color:#dc2626;white-space:pre-wrap}
+nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line)}
+nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px}
+nav button.on{border-bottom-color:var(--acc);color:var(--acc);font-weight:600}
+main{padding:16px}
+.hidden{display:none!important}
+.cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.card{background:var(--card);border-radius:10px;padding:10px 16px;min-width:130px}
+.card b{display:block;font-size:22px}
+.card span{color:var(--mut);font-size:12px}
+.card.up b{color:var(--up)}.card.down b{color:var(--down)}.card.unk b{color:var(--unk)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--bg)}
+td.n{text-align:center;white-space:nowrap}
+.chip{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border-radius:99px;font-size:12px;white-space:nowrap}
+.chip.up{background:var(--upbg);color:var(--up)}
+.chip.down{background:var(--downbg);color:var(--down)}
+.chip.unk{background:var(--unkbg);color:var(--unk)}
+.hint{color:var(--mut);font-size:12px;margin:0 0 12px}
+.cols{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start}
+@media(max-width:760px){.cols{grid-template-columns:1fr}}
+#plist{max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
+.pi{padding:6px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line)}
+.pi:last-child{border-bottom:0}
+.pi:hover{background:var(--card)}
+.pi.on{background:var(--acc);color:#fff}
+.pi small{opacity:.75}
+.pi.ex>span{text-decoration:line-through;opacity:.55}
+.pi .x{padding:0 6px;border:0;background:none;color:inherit;opacity:.6}
+.pi .x:hover{opacity:1}
+#rows.exd{opacity:.45}
+.row.psrc{outline:2px solid var(--acc)}
+.row.pr{background:var(--unkbg)}
+.row .pl{color:var(--unk);font-weight:700}
+.row a.vl{color:inherit;text-decoration:none}
+.row a.vl:hover{text-decoration:underline;color:var(--acc)}
+a.chip{text-decoration:none}
+a.chip:hover{text-decoration:underline}
+.chip.off,a.chip.off{text-decoration:line-through;opacity:.5}
+.row .ok{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:24px;margin:0;border:1px solid var(--line);border-radius:6px;cursor:pointer;flex:none}
+.row .ok::after{content:'✓';font-weight:700;opacity:.25}
+.row .ok:hover::after{opacity:.6}
+.row .ok:checked{border-color:currentColor}
+.row .ok:checked::after{opacity:1}
+.banner{background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;margin-bottom:8px}
+.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row.tgt{background:var(--tgt);border-color:#d97706;font-weight:600}
+.row.unkl{opacity:.65}
+.row.dragging{opacity:.3}
+.row.before{box-shadow:0 -3px 0 var(--acc)}
+.row.after{box-shadow:0 3px 0 var(--acc)}
+.grip{cursor:grab;color:var(--mut);user-select:none}
+.idx{width:22px;color:var(--mut);text-align:right;font-size:12px}
+.nm{flex:1}
+.row button{padding:1px 7px}
+.row button.act{background:var(--unkbg);border-color:var(--unk);color:var(--unk);font-weight:700}
+.sep{height:18px;display:flex;align-items:center;justify-content:center}
+.sep button{padding:0 8px;font-size:11px;line-height:16px;opacity:.35;border-style:dashed}
+.sep:hover button,.sep button.act{opacity:1}
+.sep button.act{background:var(--unkbg);border-color:var(--unk);color:var(--unk);border-style:solid}
+.toolbar button.act{background:var(--unkbg);border-color:var(--unk)}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.note{margin-top:12px;font-size:12px;color:var(--mut)}
+.note span{display:inline-block;margin:2px 6px 2px 0;padding:1px 8px;background:var(--unkbg);border-radius:99px;color:var(--unk)}
+.note span button{border:0;background:none;padding:0 0 0 4px;color:inherit}
+tr.mid td{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+.modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:50}
+.modal .box{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px 20px;width:min(480px,92vw);max-height:90vh;overflow:auto;box-shadow:0 12px 40px #0008}
+.modal h3{margin:0 0 6px}
+.modal label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px;margin-bottom:9px}
+.modal label.chk{flex-direction:row;align-items:center;gap:6px}
+.modal input[type=text],.modal input[type=password]{width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}
+.modal input:focus{outline:none;border-color:var(--acc)}
+.modal details{margin:4px 0 10px;font-size:12px;color:var(--mut)}
+.modal details ol{margin:6px 0 0;padding-left:18px}
+#s-msg{min-height:18px;white-space:pre-wrap}
+#s-msg.err{color:#dc2626}
+#pfmenu{position:fixed;z-index:60;min-width:170px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0005}
+#pfmenu a{display:block;padding:6px 12px;border-radius:6px;color:var(--fg);text-decoration:none;white-space:nowrap}
+#pfmenu a:hover{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.pf{color:inherit;text-decoration:none}
+.pf:hover{text-decoration:underline}
+.cm{width:100%;min-height:60px;margin:4px 0;padding:6px 8px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;resize:vertical}
+#pop{position:fixed;z-index:20;width:max-content;max-width:240px;padding:6px 10px;font-size:12px;line-height:1.4;text-align:center;background:var(--card);border-radius:8px;box-shadow:0 4px 16px #0006}
+#pop .txt{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:100px;overflow:auto}
+#pop .note{padding-top:4px;border-top:1px solid var(--line);color:var(--mut)}
+#pop{cursor:pointer;border:1px solid var(--line);transition:background .15s,border-color .15s}
+#pop{border-radius:10px}
+#pop .hl{transition:color .12s}
+#pop .hl:hover{color:var(--acc);text-decoration:underline}
+.row.flash{animation:flash 1.8s}
+@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 3px transparent}}
+</style></head>
+<body>
+<header>
+  <label>Целевой демон<input id="f-target" type="number" min="1"></label>
+  <label>Верх. граница<input id="f-top" type="number" min="1"></label>
+  <label>Нижн. граница<input id="f-bottom" type="number" min="1"></label>
+  <label class="chk"><input id="f-ver" type="checkbox" checked>верификаторы</label>
+  <div class="srcbox">Позиции<div>
+    <button type="button" data-pos="pc" title="Pointercrate">PC</button>
+    <button type="button" data-pos="gl" title="Global Demonlist">GL</button></div></div>
+  <div class="srcbox">Рекорды<div>
+    <button type="button" data-rec="pc" title="Pointercrate">PC</button>
+    <button type="button" data-rec="gl" title="Global Demonlist">GL</button></div></div>
+  <div class="srcbox">Видео<div>
+    <button type="button" id="f-22" class="on" title="только видео, залитые после выхода 2.2">2.2+</button>
+    <button type="button" id="btn-yt" title="ключ YouTube API" style="display:none">🔑</button></div></div>
+  <button class="pri" id="btn-load">Загрузить</button>
+  <button id="btn-sync" title="Синхронизация с GitHub">⚪ GitHub</button>
+  <div id="status"></div>
+</header>
+<nav>
+  <button id="t-sum" class="on">Итоги</button>
+  <button id="t-op">Мнения</button>
+</nav>
+<main>
+  <section id="tab-sum"><p class="hint">Загрузите данные, чтобы увидеть результат.</p></section>
+  <section id="tab-op" class="hidden"></section>
+</main>
+<div id="pop" class="hidden"></div>
+<div id="lvlpick" class="hidden"><input id="lvlq" type="search" placeholder="название или номер" autocomplete="off">
+  <div id="lvllist"></div><p class="hint" id="lvlhint"></p></div>
+<div id="pfmenu" class="hidden"></div>
+<div id="yt-modal" class="modal hidden"><div class="box">
+  <h3>Ключ YouTube API</h3>
+  <p class="hint">Нужен, чтобы узнавать даты видео. Хранится только на этом компьютере, в файле pc_yt.json.</p>
+  <label>Ключ <span id="yt-hint"></span><input id="yt-key" type="password" autocomplete="off"></label>
+  <div class="toolbar"><button class="pri" id="yt-save">Сохранить</button><button id="yt-close">Закрыть</button></div>
+</div></div>
+<div id="sync-modal" class="modal hidden"><div class="box">
+  <h3>Синхронизация мнений через GitHub</h3>
+  <p class="hint">Мнения хранятся в файле в репозитории — <b>обязательно приватном и отдельном от сайта</b>: сам сайт открыт всем, у кого есть ссылка. Без синхронизации мнения живут только в этом браузере. Все, у кого есть доступ к репозиторию и свой токен, работают с одними данными: правки сливаются по игрокам, побеждает более свежая.</p>
+  <label>Репозиторий (владелец/имя)<input id="s-repo" type="text" placeholder="user/pc-opinions" autocomplete="off"></label>
+  <label>Ветка (пусто — основная)<input id="s-branch" type="text" placeholder="main" autocomplete="off"></label>
+  <label>Файл в репозитории<input id="s-path" type="text" placeholder="pc_opinions.json" autocomplete="off"></label>
+  <label>Ваше имя (для подписи коммитов)<input id="s-user" type="text" autocomplete="off"></label>
+  <label>Токен GitHub <span id="s-tokhint"></span><input id="s-token" type="password" autocomplete="off"></label>
+  <label class="chk"><input id="s-auto" type="checkbox" checked>синхронизировать автоматически (после правок и раз в минуту)</label>
+  <details><summary>Как получить токен и дать доступ другим</summary><ol>
+    <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+    <li>Repository access: Only select repositories → ваш репозиторий. Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+    <li>Другим участникам: в репозитории Settings → Collaborators → Add people. Каждый создаёт свой токен и вводит его у себя. Токен хранится только в его браузере (localStorage) и уходит только на api.github.com.</li>
+    <li>Если fine-grained токен не видит чужой личный репозиторий, возьмите classic-токен со scope <b>repo</b> или переместите репозиторий в организацию.</li>
+  </ol></details>
+  <div id="s-msg" class="hint"></div>
+  <div class="toolbar"><button class="pri" id="s-run">Сохранить и синхронизировать</button><button id="s-close">Закрыть</button></div>
+</div></div>
+
+<script src="backend.js"></script>
+<script>
+let DATA=null, OPS={}, SEL=null, saveTimer=null, dragId=null, filterQ='', PAIRSRC=null, TAB='sum';
+let SORT=(()=>{try{return localStorage.getItem('pcSort')==='pos'?'pos':'cnt';}catch(e){return 'cnt';}})();   // как упорядочивать уровни с равным процентом: cnt - по числу мнений, pos - по позиции
+let LASTEDIT=0, OPSV=null;   // LASTEDIT - время последней правки, OPSV - версия мнений с GitHub, которую мы показываем
+let CMT=null, NOTE=null, popTimer=null, noteTimer=null;   // NOTE - игрок с открытым комментарием   // CMT - уровень, у которого открыто поле комментария
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// профили игрока: Global Demonlist и/или Pointercrate (если есть оба - при клике предлагаем выбрать)
+const profileLinks=p=>{
+  const out=[];
+  if(p.gl!=null) out.push({label:'Global Demonlist',url:`https://demonlist.org/profile/${encodeURIComponent(p.gl)}`});
+  const pcs=p.pc||[];
+  pcs.forEach(id=>out.push({label:pcs.length>1?`Pointercrate #${id}`:'Pointercrate',url:`https://pointercrate.com/demonlist/statsviewer?player=${encodeURIComponent(id)}`}));
+  return out;
+};
+const profileLink=(p,text)=>{
+  const ls=profileLinks(p); if(!ls.length) return esc(text);
+  return `<a class="pf" data-pf="${p.id}" href="${esc(ls[0].url)}" target="_blank" rel="noopener noreferrer" title="${ls.length>1?'профиль: выберите Global или Pointercrate':'профиль на '+ls[0].label}">${esc(text)}</a>`;
+};
+function hidePf(){const m=$('#pfmenu');if(m)m.classList.add('hidden');}
+// capture: срабатываем до перерисовки, пока ссылка ещё на месте
+document.addEventListener('click',e=>{
+  const a=e.target.closest&&e.target.closest('a.pf[data-pf]');
+  if(a&&DATA){
+    const p=DATA.players.find(x=>String(x.id)===a.dataset.pf), ls=p?profileLinks(p):[];
+    if(ls.length>1){
+      e.preventDefault();
+      const m=$('#pfmenu'), r=a.getBoundingClientRect();
+      m.innerHTML=ls.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join('');
+      m.style.left=Math.min(r.left,window.innerWidth-190)+'px'; m.style.top=(r.bottom+4)+'px';
+      m.classList.remove('hidden'); return;
+    }
+  }
+  if(!e.target.closest('#pfmenu')||e.target.closest('#pfmenu a')) hidePf();
+},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePf();});
+
+// закрываем выпадающий список по клику мимо и по Esc
+function closeDd(){const d=$('#sort-dd');if(d){d.classList.remove('open');d.querySelector('.dd-list').classList.add('hidden');}}
+document.addEventListener('click',e=>{const d=$('#sort-dd');if(d&&!d.contains(e.target))closeDd();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDd();});
+// свои стрелки у числовых полей вместо браузерных
+document.querySelectorAll('input[type=number]').forEach(inp=>{
+  const w=document.createElement('span'), st=document.createElement('span');
+  w.className='num'; st.className='st';
+  const svg=d=>`<svg viewBox="0 0 10 10"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const mk=(up,d)=>{
+    const b=document.createElement('button'); b.type='button'; b.tabIndex=-1; b.innerHTML=svg(d);
+    b.onclick=()=>{try{up?inp.stepUp():inp.stepDown();}catch(e){} inp.dispatchEvent(new Event('input',{bubbles:true})); inp.focus();};
+    return b;
+  };
+  st.append(mk(true,'M2 6.5 5 3.5l3 3'),mk(false,'M2 3.5 5 6.5l3-3'));
+  inp.replaceWith(w); w.append(inp,st);
+});
+
+/* ---------- выбор уровня из списка ---------- */
+let PICK=null, LEVELS=[];   // PICK - поле, для которого открыт список
+function closePick(){PICK=null;$('#lvlpick').classList.add('hidden');}
+function paintLevels(){
+  const q=$('#lvlq').value.trim().toLowerCase();
+  const found=LEVELS.filter(l=>l.name.toLowerCase().includes(q)||String(l.pos).startsWith(q));
+  $('#lvllist').innerHTML=found.map(l=>`<div class="dd-opt ${String(l.pos)===PICK?.value?'on':''}" data-v="${l.pos}">#${l.pos} ${esc(l.name)}</div>`).join('')
+    ||'<p class="hint">ничего не найдено</p>';
+}
+async function openPick(inp){
+  PICK=inp; LEVELS=[];
+  const box=$('#lvlpick'), r=inp.getBoundingClientRect(), src=POS_SRC;
+  box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-310))+'px'; box.style.top=(r.bottom+6)+'px';
+  box.classList.remove('hidden');
+  $('#lvlq').value=''; $('#lvllist').innerHTML='<p class="hint">загружаю...</p>';
+  $('#lvlhint').textContent=src==='gl'?'Первая загрузка списка GL занимает некоторое время.':'';
+  const res=await api('/api/levels?src='+src);      // список берём из data/
+  if(PICK!==inp||POS_SRC!==src) return;             // пока ждали, список закрыли или переключили
+  if(res.error){$('#lvllist').innerHTML=`<p class="hint">${esc(res.error)}</p>`;return;}
+  $('#lvlhint').textContent=''; LEVELS=res.levels; paintLevels();
+  $('#lvllist .on')?.scrollIntoView({block:'nearest'});
+}
+['#f-target','#f-top','#f-bottom'].forEach(id=>$(id).addEventListener('click',e=>openPick(e.target)));
+$('#lvlq').oninput=paintLevels;
+$('#lvllist').onclick=e=>{const o=e.target.closest('.dd-opt');if(!o||!PICK)return;PICK.value=o.dataset.v;closePick();};
+document.addEventListener('click',e=>{if(PICK&&e.target!==PICK&&!e.target.closest('#lvlpick'))closePick();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
+
+/* ---------- модель ---------- */
+const OP=()=>(OPS[String(DATA.target.id)]??={});
+const tid=()=>DATA.target.id;
+const lvl=id=>id===tid()?DATA.target:DATA.levels[id];
+const pos=id=>lvl(id).pos;
+const lname=id=>`#${pos(id)} ${lvl(id).name}`;
+const pairKey=(a,b)=>a<b?`${a}:${b}`:`${b}:${a}`;
+
+function baseOrder(p){return [tid(),...p.levels].sort((a,b)=>pos(a)-pos(b));}
+function order(p){
+  const base=baseOrder(p), o=OP()[p.id];
+  if(!o||!o.order) return base;
+  const set=new Set(base), res=[], seen=new Set();
+  for(const x of o.order) if(set.has(x)&&!seen.has(x)){res.push(x);seen.add(x);}
+  for(const id of base){
+    if(seen.has(id)) continue;
+    const i=res.findIndex(x=>pos(x)>pos(id));
+    if(i<0) res.push(id); else res.splice(i,0,id);
+  }
+  return res;
+}
+// 'up' - уровень выше целевого (сложнее по мнению игрока), 'down' - ниже, '?' - неизвестно
+function rel(p,l){
+  const o=OP()[p.id]||{}, T=tid(), ul=o.unkLevels||[];
+  if(isRm(p,l)) return 'x';
+  if(ul.includes(l)||ul.includes(T)) return '?';
+  const pk=pairKey(T,l);
+  if((o.unkPairs||[]).some(([a,b])=>pairKey(a,b)===pk)) return '?';
+  const ord=order(p);
+  return ord.indexOf(l)<ord.indexOf(T)?'up':'down';
+}
+function changed(p){
+  const o=OP()[p.id]; if(!o) return false;
+  const b=baseOrder(p), c=order(p);
+  return c.some((x,i)=>x!==b[i])||(o.unkLevels||[]).length>0||(o.unkPairs||[]).length>0||(o.removedLevels||[]).length>0;
+}
+const getCmt=(p,l)=>(((OP()[p.id]||{}).comments)||{})[l]||'';
+const getNote=p=>(OPS.players||{})[p.id]||'';   // комментарий об игроке, общий для всех целевых
+const isEx=p=>!!(OP()[p.id]||{}).excluded;
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:null;
+const vurl=(p,id)=>safeUrl(id===tid()?p.video:(p.videos||{})[id]);
+const progOf=(p,id)=>{const v=(p.progs||{})[id];return v!=null&&v<100?v:null;};   // прогресс, если не 100%
+const pgs=v=>v!=null?` (${v}%)`:'';
+const isConf=(p,l)=>((OP()[p.id]||{}).conf||[]).includes(l);   // мнение подтверждено галочкой?
+const isRm=(p,l)=>((OP()[p.id]||{}).removedLevels||[]).includes(l);
+function edit(p,fn){
+  const all=OP(); const o=all[p.id]??={};
+  fn(o); o._t=Date.now();   // _t - когда правили: по нему сливаются правки разных людей
+  if(o.order){const b=baseOrder(p);if(order(p).every((x,i)=>x===b[i]))o.order=null;}
+  cleanup(p); scheduleSave(); renderAll();
+}
+// если про игрока больше нечего помнить, удаляем его запись из файла
+function cleanup(p){
+  const all=OP(), o=all[p.id]; if(!o) return;
+  if(o.comments&&!Object.keys(o.comments).length) delete o.comments;
+  if(!o.order&&!(o.unkLevels||[]).length&&!(o.unkPairs||[]).length&&!(o.removedLevels||[]).length&&!o.excluded&&!o.comments&&!(o.conf||[]).length) all[p.id]={_t:o._t||Date.now()};   // оставляем пометку об удалении, чтобы старая запись с GitHub не вернулась
+}
+// сохраняем не сразу, а через 0.3 с после последнего изменения
+function scheduleSave(){
+  LASTEDIT=Date.now(); clearTimeout(saveTimer); saveTimer=setTimeout(saveOps,300);
+  $('#status').textContent='сохраняю...'; $('#status').className='';
+}
+function setCmt(p,l,text){
+  const o=OP()[p.id]??={};
+  o.comments??={}; o._t=Date.now();
+  if(text.trim()) o.comments[l]=text; else delete o.comments[l];
+  cleanup(p); scheduleSave();
+  renderSummary();   // вкладку «Мнения» не перерисовываем, чтобы курсор не выпал из поля
+}
+function setNote(p,text){
+  OPS.players??={}; OPS.players_t??={}; LASTEDIT=Date.now();
+  OPS.players_t[p.id]=Date.now();
+  if(text.trim()) OPS.players[p.id]=text; else delete OPS.players[p.id];
+  clearTimeout(noteTimer);
+  noteTimer=setTimeout(async()=>{
+    await api('/api/opinions',{key:'players',opinions:OPS.players,times:OPS.players_t});
+    $('#status').textContent='комментарий сохранён';
+  },300);
+  renderSummary();
+}
+function removeRecord(p,l){
+  hidePop();
+  edit(p,o=>{o.removedLevels=[...new Set([...(o.removedLevels||[]),l])];});
+}
+async function saveOps(){
+  await api('/api/opinions',{key:String(DATA.target.id),opinions:OP()});
+  $('#status').textContent='мнения сохранены';
+}
+
+/* ---------- вкладка «Итоги» ---------- */
+let LAST_ROWS=[];
+function renderSummary(){
+  const box=$('#tab-sum');
+  if(!DATA){box.innerHTML='<p class="hint">Загрузите данные, чтобы увидеть результат.</p>';return;}
+  const rows=Object.values(DATA.levels).map(l=>{
+    const ps=DATA.players.filter(p=>!isEx(p)&&p.levels.includes(l.id)&&!isRm(p,l.id));
+    const g={up:[],down:[],unk:[]}, off={up:[],down:[],unk:[]};   // off - не подтверждённые
+    for(const p of ps){const r=rel(p,l.id);(isConf(p,l.id)?g:off)[r==='?'?'unk':r].push({id:p.id,name:p.name,url:vurl(p,l.id),prog:progOf(p,l.id),cmt:getCmt(p,l.id),note:getNote(p)});}
+    return {l,total:g.up.length+g.down.length+g.unk.length,all:ps.length,g,off};
+  }).filter(r=>r.all>0);
+  // «перевес»: доля мнений «уровень выше целевого» среди тех, у кого мнение есть (неизвестные не считаются)
+  rows.forEach(r=>{r.dec=r.g.up.length+r.g.down.length;r.share=r.dec?r.g.up.length/r.dec:null;});
+  rows.sort((a,b)=>{
+    if((a.share==null)!==(b.share==null)) return a.share==null?1:-1;   // без единого мнения - в самый низ
+    if(SORT==='pos') return (b.share??0)-(a.share??0)||a.l.pos-b.l.pos;   // равный процент - по позиции в листе
+    return (b.share??0)-(a.share??0)||b.dec-a.dec||b.total-a.total||a.l.pos-b.l.pos;
+  });
+  LAST_ROWS=rows;
+  const S={up:0,down:0,unk:0};
+  rows.forEach(r=>{S.up+=r.g.up.length;S.down+=r.g.down.length;S.unk+=r.g.unk.length;});
+  const T=DATA.target, exN=DATA.players.filter(isEx).length;
+  const tips={up:'считает уровень выше целевого',down:'считает уровень ниже целевого',unk:'мнения нет'};
+  const chips=(r)=>[r.g,r.off].flatMap(g=>['up','down','unk'].flatMap(k=>g[k].sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1)
+      .map(x=>{
+        const sym=k==='up'?'↑':k==='down'?'↓':'?';
+        const body=`${sym} ${esc(x.name)}${pgs(x.prog)}${x.url?' ▶':''}${x.cmt?' 💬':''}${x.note?' 📝':''}`;
+        const attr=`class="chip ${k} rec${g===r.off?' off':''}" data-p="${x.id}" data-l="${r.l.id}"`;
+        // есть видео - плашка это ссылка (<a>), нет - обычный блок (<span>)
+        return x.url?`<a ${attr} href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${body}</a>`
+                    :`<span ${attr}>${body}</span>`;
+      }))).join('');
+  // подсветка: уровни с ровно 50%; если таких нет - самый нижний из тех, где больше 50%, и самый верхний из тех, где меньше
+  const mid=new Map(), eq=rows.filter(r=>r.share===0.5);
+  if(eq.length) eq.forEach(r=>mid.set(r,'ровно 50%'));
+  else{
+    const hi=rows.filter(r=>r.share!=null&&r.share>0.5), lo=rows.filter(r=>r.share!=null&&r.share<0.5);
+    if(hi.length) mid.set(hi[hi.length-1],'ближайший к 50% сверху (больше 50%)');
+    if(lo.length) mid.set(lo[0],'ближайший к 50% снизу (меньше 50%)');
+  }
+  const notes=r=>{
+    const c=[r.g,r.off].flatMap(g=>['up','down','unk'].flatMap(k=>g[k])).filter(x=>x.cmt);
+    return c.length?` <small title="${esc(c.map(x=>x.name+': '+x.cmt).join('\n'))}">💬${c.length}</small>`:'';
+  };
+  box.innerHTML=`
+   <p class="hint">Позиции: ${DATA.src.pos==='gl'?'Global':'Pointercrate'} · рекорды: ${[DATA.src.pc&&'Pointercrate',DATA.src.gl&&'Global'].filter(Boolean).join(' + ')}<br>
+     ${DATA.only22.on?`Только 2.2+: отсеяно прохождений ${DATA.only22.old}, оставлено без известной даты ${DATA.only22.nodate}.<br>`:''}
+     Целевой: <b>#${T.pos} ${esc(T.name)}</b> · диапазон #${DATA.range[0]}–#${DATA.range[1]} ·
+     прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
+     <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>?</b> — мнения нет.<br>
+     <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой во вкладке «Мнения» и не считаются.<br>
+     Сортировка: сверху уровни, которые чаще «побеждают» целевой (доля ↑ среди ↑ и ↓), снизу — которые чаще проигрывают; ${SORT==='pos'?'при равной доле — по позиции в листе (выше тот, что ближе к топу)':'при равной доле выше тот, у кого больше мнений (6:3 выше 4:2)'}; уровни без единого мнения — в самом низу.<br>
+     Выделен уровень с ровно 50%; если такого нет — ближайшие к 50% сверху (больше) и снизу (меньше).</p>
+   <div class="cards">
+     <div class="card up"><b>${S.up}</b><span>считают уровень выше целевого</span></div>
+     <div class="card down"><b>${S.down}</b><span>считают уровень ниже целевого</span></div>
+     <div class="card unk"><b>${S.unk}</b><span>неизвестно</span></div>
+     <div class="card"><b>${S.up+S.down+S.unk}</b><span>всего сравнений (игрок × уровень)</span></div>
+   </div>
+   <div class="toolbar"><button id="btn-csv">Скачать CSV</button>
+     <div class="dd-wrap">Уровни с равным процентом:
+      <span class="dd" id="sort-dd"><button type="button" class="dd-btn">${SORT==='pos'?'по позиции':'по числу мнений'}<svg viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="dd-list hidden"><div class="dd-opt ${SORT==='cnt'?'on':''}" data-v="cnt">по числу мнений</div><div class="dd-opt ${SORT==='pos'?'on':''}" data-v="pos">по позиции</div></div></span></div></div>
+   <table><thead><tr><th>Уровень</th><th class="n">Игроков</th><th class="n">↑ выше</th><th class="n">↓ ниже</th><th class="n">? неизв.</th><th class="n">Перевес</th><th>Игроки</th></tr></thead><tbody>
+   ${rows.map(r=>`<tr${mid.has(r)?` class="mid" title="${mid.get(r)}"`:''}><td>#${r.l.pos} ${esc(r.l.name)}${notes(r)}</td><td class="n">${r.total}</td>
+      <td class="n">${r.g.up.length}</td><td class="n">${r.g.down.length}</td><td class="n">${r.g.unk.length}</td>
+      <td class="n">${r.dec?`<b>${Math.round(r.share*100)}%</b> <small>(${r.g.up.length}:${r.g.down.length})</small>`:'—'}</td>
+      <td>${chips(r)}</td></tr>`).join('')}
+   </tbody></table>`;
+  $('#btn-csv').onclick=exportCsv;
+  const dd=$('#sort-dd'), ddList=dd.querySelector('.dd-list');
+  dd.querySelector('.dd-btn').onclick=()=>{const hid=ddList.classList.toggle('hidden');dd.classList.toggle('open',!hid);};
+  ddList.onclick=e=>{const o=e.target.closest('.dd-opt');if(!o)return;SORT=o.dataset.v;try{localStorage.setItem('pcSort',SORT);}catch(err){}renderSummary();};
+}
+/* ---------- окошко при наведении на рекорд ---------- */
+function showPop(chip){
+  clearTimeout(popTimer);
+  const p=DATA.players.find(x=>x.id===+chip.dataset.p), l=+chip.dataset.l, pop=$('#pop');
+  const cmt=getCmt(p,l), note=getNote(p);
+  pop.innerHTML=`<div><b class="hl">${esc(p.name)}</b> · <span class="hl">${esc(lname(l))}${pgs(progOf(p,l))}</span></div>
+    ${cmt?`<div class="txt">${esc(cmt)}</div>`:''}
+    ${note?`<div class="txt note">${esc(note)}</div>`:''}`;
+  pop.onclick=()=>goRecord(p,l);
+  pop.classList.remove('hidden');
+  // центр окошка под центром плашки, но не выходя за края экрана
+  const r=chip.getBoundingClientRect(), w=pop.offsetWidth, h=pop.offsetHeight;
+  pop.style.left=Math.max(8,Math.min(r.left+r.width/2-w/2,document.documentElement.clientWidth-w-8))+'px';
+  pop.style.top=(r.bottom+h+6<window.innerHeight?r.bottom+4:Math.max(8,r.top-h-4))+'px';
+}
+function hidePop(){clearTimeout(popTimer);$('#pop').classList.add('hidden');}
+// прячем с задержкой, чтобы мышь успела дойти от плашки до окошка
+function hideLater(){clearTimeout(popTimer);popTimer=setTimeout(hidePop,250);}
+$('#tab-sum').onmouseover=e=>{const c=e.target.closest('.rec');if(c)showPop(c);};
+$('#tab-sum').onmouseout=e=>{const c=e.target.closest('.rec');if(c&&!c.contains(e.relatedTarget))hideLater();};
+$('#tab-sum').onclick=e=>{   // плашка без видео: на телефоне по нажатию показываем окошко
+  const c=e.target.closest('span.rec'); if(c)showPop(c);
+};
+$('#pop').onmouseenter=()=>clearTimeout(popTimer);
+$('#pop').onmouseleave=hideLater;
+window.addEventListener('scroll',hidePop);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePop();});
+
+function goRecord(p,l){
+  hidePop();
+  go(()=>{
+    SEL=p.id; filterQ=''; PAIRSRC=null; CMT=getCmt(p,l)?l:null;
+    tab('op');          // сначала показываем вкладку, иначе прокручивать нечего
+    renderOpinions();
+    $('#plist .pi.on')?.scrollIntoView({block:'nearest'});
+    const row=$(`#rows .row[data-id="${l}"]`);
+    if(row){row.scrollIntoView({block:'center'});row.classList.add('flash');}
+  });
+}
+
+function exportCsv(){
+  const q=s=>`"${String(s).replace(/"/g,'""')}"`;
+  const lines=[['level','players','higher','lower','unknown','percent_higher','higher_players','lower_players','unknown_players'].join(',')];
+  for(const r of LAST_ROWS)
+    lines.push([q(`#${r.l.pos} ${r.l.name}`),r.total,r.g.up.length,r.g.down.length,r.g.unk.length,r.dec?Math.round(r.share*100):'',
+      q(r.g.up.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.down.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.unk.map(x=>x.name+pgs(x.prog)).join('; '))].join(','));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));
+  a.download=`pc_opinions_${DATA.target.pos}.csv`; a.click();
+}
+
+/* ---------- вкладка «Мнения» ---------- */
+function renderOpinions(){
+  const box=$('#tab-op');
+  if(!DATA){box.innerHTML='<p class="hint">Сначала загрузите данные.</p>';return;}
+  if(!DATA.players.length){box.innerHTML='<p class="hint">Нет игроков с рекордами в диапазоне.</p>';return;}
+  if(SEL==null||!DATA.players.some(p=>p.id===SEL)) SEL=DATA.players[0].id;
+  const q=filterQ.toLowerCase();
+  const list=DATA.players.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
+    const o=OP()[p.id]||{}, n=(o.unkLevels||[]).length+(o.unkPairs||[]).length, m=(o.removedLevels||[]).length;
+    return `<div class="pi ${p.id===SEL?'on':''} ${isEx(p)?'ex':''}" data-p="${p.id}"><span>${esc(p.name)}</span>
+      <small>${profileLink(p,'↗')} ${getNote(p)?'📝':''}${changed(p)?'✎':''}${n?` ?${n}`:''}${m?` −${m}`:''} <button class="x" data-ex="${p.id}" title="${isEx(p)?'вернуть игрока':'вычеркнуть игрока'}">${isEx(p)?'↩':'✕'}</button></small></div>`;}).join('');
+  const p=DATA.players.find(x=>x.id===SEL);
+  const prevList=$('#plist'), listScroll=prevList?prevList.scrollTop:0, pageScroll=window.scrollY;
+  box.innerHTML=`<div class="cols">
+    <div><input type="search" id="psearch" placeholder="поиск игрока" value="${esc(filterQ)}" style="width:100%"><div id="plist">${list}</div></div>
+    <div id="editor"></div></div>`;
+  $('#psearch').oninput=e=>{filterQ=e.target.value;const pos=e.target.selectionStart;renderOpinions();const s=$('#psearch');s.focus();s.setSelectionRange(pos,pos);};
+  $('#plist').onclick=e=>{
+    if(e.target.closest('a')) return;   // клик по ссылке не должен выбирать игрока
+    const x=e.target.closest('button[data-ex]');
+    if(x){const pl=DATA.players.find(q=>q.id===+x.dataset.ex);edit(pl,o=>{o.excluded=!o.excluded;if(!o.excluded)delete o.excluded;});return;}
+    const el=e.target.closest('.pi');if(el)go(()=>{SEL=+el.dataset.p;PAIRSRC=null;renderOpinions();});};
+  renderEditor(p);
+  $('#plist').scrollTop=listScroll; window.scrollTo(0,pageScroll);
+}
+function renderEditor(p){
+  const ord=order(p), o=OP()[p.id]||{}, ul=o.unkLevels||[], up=o.unkPairs||[], rm=o.removedLevels||[];
+  const T=tid();
+  const vis=ord.filter(x=>!rm.includes(x)), gone=ord.filter(x=>rm.includes(x));
+  if(PAIRSRC!=null&&!vis.includes(PAIRSRC)) PAIRSRC=null;
+  const partners=id=>up.filter(([a,b])=>a===id||b===id).map(([a,b])=>a===id?b:a);
+  const srcP=PAIRSRC!=null?partners(PAIRSRC):[];
+  let h='';
+  vis.forEach((id,i)=>{
+    const isT=id===T, r=isT?null:rel(p,id), pt=partners(id).filter(x=>!rm.includes(x));
+    const vu=vurl(p,id), ttl=(isT?'★ ':'')+esc(lname(id))+esc(pgs(progOf(p,id)));
+    const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" draggable="false" title="открыть видео прохождения">${ttl} ▶</a>`
+                   :`<span class="nm" title="видео нет">${ttl}</span>`;
+    const cls=['row'];
+    if(isT)cls.push('tgt'); if(ul.includes(id))cls.push('unkl');
+    if(id===PAIRSRC)cls.push('psrc'); else if(PAIRSRC!=null&&srcP.includes(id))cls.push('pr');
+    h+=`<div class="${cls.join(' ')}" draggable="true" data-id="${id}">
+      <span class="grip">⠿</span><span class="idx">${i+1}</span>
+      ${nmHtml}
+      ${pt.length?`<small class="pl" title="не сравнивается с: ${esc(pt.map(x=>lname(x)).join(', '))}">⇄${pt.length}</small>`:''}
+      ${isT?'<small>целевой</small>':`<span class="chip ${r==='?'?'unk':r}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':'? неизвестно'}</span>`}
+      ${isT?'':`<input type="checkbox" class="ok" data-id="${id}" ${isConf(p,id)?'checked':''} title="подтвердить мнение: без галочки оно не считается в итогах">`}
+      <button data-act="cmt" data-id="${id}" class="${getCmt(p,id)?'act':''}" title="комментарий">💬</button>
+      <button data-act="unkl" data-id="${id}" class="${ul.includes(id)?'act':''}" title="не знаю, как этот уровень соотносится с остальными">?</button>
+      <button data-act="pairsel" data-id="${id}" class="${id===PAIRSRC?'act':''}" title="поставить «?» между этим и любым другим уровнем (они не сравниваются друг с другом)">⇄</button>
+      ${isT?'':`<button data-act="rmlvl" data-id="${id}" title="вычеркнуть этот уровень у игрока">✕</button>`}
+    </div>`;
+    if(CMT===id) h+=`<textarea class="cm" data-id="${id}" placeholder="комментарий: ${esc(p.name)} — ${esc(lname(id))}">${esc(getCmt(p,id))}</textarea>`;
+    if(i<vis.length-1){
+      const a=id,b=vis[i+1],on=up.some(([x,y])=>pairKey(x,y)===pairKey(a,b));
+      h+=`<div class="sep"><button data-act="pair" data-a="${a}" data-b="${b}" class="${on?'act':''}"
+        title="эти два уровня друг с другом не сравниваются">${on?'? не сравниваются':'?'}</button></div>`;
+    }
+  });
+  const far=up.filter(([a,b])=>{const ia=vis.indexOf(a),ib=vis.indexOf(b);return ia<0||ib<0||Math.abs(ia-ib)!==1;});
+  const others=vis.filter(x=>x!==T), allOk=others.every(x=>isConf(p,x));
+  $('#editor').innerHTML=`
+    <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
+      <button id="btn-note" class="${getNote(p)?'act':''}" title="комментарий об игроке">💬</button>
+      <button id="btn-all">${allOk?'Снять все галочки':'✓ Подтвердить все'}</button>
+      <button id="btn-reset" ${changed(p)?'':'disabled'}>Сбросить к листу</button>
+      <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
+      ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
+    ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
+    <p class="hint">Сверху — самый сложный. Перетаскивайте строки мышью. <b>✓</b> — подтвердить мнение. <b>?</b> — уровень неизвестен целиком;
+      <b>⇄</b> — «?» между этим и любым другим уровнем; <b>✕</b> — убрать уровень у этого игрока.</p>
+    ${PAIRSRC!=null?`<div class="banner">Выберите второй уровень для «?» с ${esc(lname(PAIRSRC))}. Повторное ⇄ на нём или Esc — отмена.</div>`:''}
+    <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
+    ${far.length?`<div class="note">«?» между неблизкими уровнями:<br>${far.map(([a,b])=>
+      `<span>${esc(lname(a))} ⟷ ${esc(lname(b))}<button data-act="rmpair" data-a="${a}" data-b="${b}">✕</button></span>`).join('')}</div>`:''}
+    ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
+      `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
+  $('#btn-ex').onclick=()=>edit(p,o=>{o.excluded=!o.excluded;if(!o.excluded)delete o.excluded;});
+  $('#btn-reset').onclick=()=>{PAIRSRC=null;edit(p,o=>{o.order=null;o.unkLevels=[];o.unkPairs=[];o.removedLevels=[];o.conf=[];});};
+  $('#btn-all').onclick=()=>edit(p,o=>{o.conf=allOk?[]:others;});
+  $('#btn-note').onclick=()=>{NOTE=NOTE===p.id?null:p.id;renderOpinions();$('#note')?.focus();};
+  if($('#note')) $('#note').oninput=e=>{setNote(p,e.target.value);$('#btn-note').classList.toggle('act',!!e.target.value.trim());};
+  const rows=$('#rows');
+  rows.onclick=e=>{
+    const b=e.target.closest('button'); if(!b) return;
+    const act=b.dataset.act, id=+b.dataset.id, a=+b.dataset.a, bb=+b.dataset.b;
+    if(act==='cmt'){CMT=CMT===id?null:id;renderOpinions();$('#rows .cm')?.focus();}
+    else if(act==='unkl') edit(p,o=>{const s=new Set(o.unkLevels||[]);s.has(id)?s.delete(id):s.add(id);o.unkLevels=[...s];});
+    else if(act==='pair') edit(p,o=>togglePair(o,a,bb));
+    else if(act==='pairsel'){
+      if(PAIRSRC==null){PAIRSRC=id;renderOpinions();}
+      else if(PAIRSRC===id){PAIRSRC=null;renderOpinions();}
+      else{const src=PAIRSRC;PAIRSRC=null;edit(p,o=>togglePair(o,src,id));}
+    }
+    else if(act==='rmlvl') removeRecord(p,id);
+  };
+  rows.onchange=e=>{   // поставили или сняли галочку
+    const t=e.target.closest('.ok'); if(!t) return;
+    const id=+t.dataset.id;
+    edit(p,o=>{const s=new Set(o.conf||[]);t.checked?s.add(id):s.delete(id);o.conf=[...s];});
+  };
+  rows.oninput=e=>{   // срабатывает на каждую набранную букву
+    const t=e.target.closest('.cm'); if(!t) return;
+    const id=+t.dataset.id;
+    setCmt(p,id,t.value);
+    $(`#rows button[data-act=cmt][data-id="${id}"]`).classList.toggle('act',!!t.value.trim());
+  };
+  $('#editor').onclick=e=>{
+    const b=e.target.closest('button[data-act=rmpair],button[data-act=rest]'); if(!b) return;
+    if(b.dataset.act==='rmpair') edit(p,o=>togglePair(o,+b.dataset.a,+b.dataset.b));
+    else edit(p,o=>{o.removedLevels=(o.removedLevels||[]).filter(x=>x!==+b.dataset.id);});
+  };
+  rows.ondragstart=e=>{const r=e.target.closest('.row');if(!r)return;dragId=+r.dataset.id;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragId));};
+  rows.ondragend=()=>{dragId=null;clearMarks();document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));};
+}
+// место вставки считается по положению курсора среди всех строк. Обработчики висят на всём документе:
+// так перенос работает и над разделителями, и в зазорах, и выше первой / ниже последней строки
+function dropPoint(e){
+  const rows=$('#rows'); if(!rows) return null;
+  const rs=[...rows.querySelectorAll('.row')].filter(r=>+r.dataset.id!==dragId);
+  for(const r of rs){const rc=r.getBoundingClientRect();if(e.clientY<rc.top+rc.height/2)return {el:r,after:false};}
+  return rs.length?{el:rs[rs.length-1],after:true}:null;
+}
+document.addEventListener('dragover',e=>{
+  if(dragId==null) return;
+  e.preventDefault(); e.dataTransfer.dropEffect='move'; clearMarks();
+  const d=dropPoint(e); if(d) d.el.classList.add(d.after?'after':'before');
+});
+document.addEventListener('drop',e=>{
+  if(dragId==null) return;
+  e.preventDefault();
+  const d=dropPoint(e), id=dragId; clearMarks(); dragId=null;
+  const p=DATA&&DATA.players.find(x=>x.id===SEL); if(!d||!p) return;
+  const ord2=order(p).filter(x=>x!==id), i=ord2.indexOf(+d.el.dataset.id)+(d.after?1:0);
+  ord2.splice(i,0,id); edit(p,o=>{o.order=ord2;});
+});
+function clearMarks(){document.querySelectorAll('.before,.after').forEach(x=>x.classList.remove('before','after'));}
+function togglePair(o,a,b){
+  const k=pairKey(a,b), cur=o.unkPairs||[];
+  o.unkPairs=cur.some(([x,y])=>pairKey(x,y)===k)?cur.filter(([x,y])=>pairKey(x,y)!==k):[...cur,[a,b]];
+}
+
+/* ---------- общее ---------- */
+function renderAll(){renderSummary();renderOpinions();}
+/* ---------- кнопки браузера «назад» и «вперёд» ---------- */
+history.scrollRestoration='manual';
+const here=()=>({tab:TAB,sel:SEL,y:window.scrollY});   // «где мы сейчас»
+// любой переход делаем через go(): она запоминает его в истории браузера
+function go(change){
+  const old=here();
+  history.replaceState(old,'');                 // запоминаем прокрутку страницы, с которой уходим
+  change();
+  if(TAB!==old.tab||SEL!==old.sel) history.pushState(here(),'');   // новая запись в истории
+}
+window.addEventListener('popstate',e=>{         // нажали «назад» или «вперёд»
+  const s=e.state; if(!s||!DATA) return;
+  SEL=s.sel; CMT=null; PAIRSRC=null; filterQ='';
+  tab(s.tab); renderOpinions(); renderSummary();
+  window.scrollTo(0,s.y);
+});
+function tab(name){
+  hidePop();
+  TAB=name;
+  $('#tab-sum').classList.toggle('hidden',name!=='sum');
+  $('#tab-op').classList.toggle('hidden',name!=='op');
+  $('#t-sum').classList.toggle('on',name==='sum');
+  $('#t-op').classList.toggle('on',name==='op');
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PAIRSRC!=null){PAIRSRC=null;renderOpinions();}});
+$('#t-sum').onclick=()=>go(()=>{tab('sum');renderSummary();});
+$('#t-op').onclick=()=>go(()=>{tab('op');renderOpinions();});
+
+/* ---------- переключатели источников ---------- */
+let POS_SRC='pc';                 // из какого листа берём позиции: 'pc' или 'gl'
+const REC={pc:true,gl:true};      // откуда берём рекорды
+function paintSrc(){              // подсвечиваем нажатые кнопки
+  document.querySelectorAll('[data-pos]').forEach(b=>b.classList.toggle('on',b.dataset.pos===POS_SRC));
+  document.querySelectorAll('[data-rec]').forEach(b=>b.classList.toggle('on',REC[b.dataset.rec]));
+}
+const askReload=()=>{$('#status').textContent='нажмите «Загрузить», чтобы применить';$('#status').className='';};
+document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{POS_SRC=b.dataset.pos;paintSrc();askReload();});
+document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.rec, other=k==='pc'?'gl':'pc';
+  if(REC[k]&&!REC[other]) return;   // последний источник выключить нельзя
+  REC[k]=!REC[k]; paintSrc(); askReload();
+});
+paintSrc();
+
+/* ---------- фильтр 2.2 и ключ YouTube ---------- */
+let ONLY22=true;
+const paint22=()=>$('#f-22').classList.toggle('on',ONLY22);
+$('#f-22').onclick=()=>{ONLY22=!ONLY22;paint22();askReload();};
+async function openYt(){
+  const st=await api('/api/yt');
+  $('#yt-hint').textContent=st.set?'(уже сохранён)':''; $('#yt-key').value='';
+  $('#yt-modal').classList.remove('hidden'); $('#yt-key').focus();
+}
+$('#btn-yt').onclick=openYt;
+$('#yt-close').onclick=()=>$('#yt-modal').classList.add('hidden');
+$('#yt-save').onclick=async()=>{
+  const key=$('#yt-key').value.trim(); if(!key) return;
+  await api('/api/yt',{key}); $('#yt-modal').classList.add('hidden'); askReload();
+};
+
+function fillForm(p){
+  if(!p) return;
+  $('#f-target').value=p.target;$('#f-top').value=p.top;$('#f-bottom').value=p.bottom;$('#f-ver').checked=p.verifier;
+  POS_SRC=p.pos_src||'pc'; REC.pc=p.pc!==false; REC.gl=p.glob!==false; paintSrc(); ONLY22=p.only22!==false; paint22();
+}
+async function setData(d){
+  DATA=d; await fetchOps(); SEL=null; renderAll();
+}
+let polling=false;
+async function poll(){
+  if(polling) return; polling=true;
+  const btn=$('#btn-load'); btn.disabled=true;
+  while(true){
+    const s=await api('/api/state'), st=$('#status');
+    if(s.error){st.textContent=s.error;st.className='err';if(!s.running)break;}
+    else{st.textContent=s.progress;st.className='';}
+    if(!s.running){ if(s.data&&!s.error) await setData(s.data); break; }
+    await new Promise(r=>setTimeout(r,600));
+  }
+  btn.disabled=false; polling=false;
+}
+$('#btn-load').onclick=async()=>{
+  const body={target:+$('#f-target').value,top:+$('#f-top').value,bottom:+$('#f-bottom').value,
+    verifier:$('#f-ver').checked,refresh:false,glob:REC.gl,pc:REC.pc,pos_src:POS_SRC,only22:ONLY22};
+  if(!body.target||!body.top||!body.bottom){$('#status').textContent='Заполните позиции';return;}
+  if(ONLY22&&!(await api('/api/yt')).set){openYt();return;}
+  await api('/api/load',body); poll();
+};
+/* ---------- синхронизация с GitHub ---------- */
+const fmtT=t=>t?new Date(t*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+function paintSync(st){
+  const b=$('#btn-sync'); let dot='⚪', tip='GitHub не настроен — нажмите, чтобы настроить';
+  if(st.configured){
+    if(st.error){dot='🔴';tip='Ошибка: '+st.error;}
+    else if(st.busy){dot='🟡';tip='синхронизация...';}
+    else{dot='🟢';tip=st.last?'синхронизировано в '+fmtT(st.last):'настроено, ещё не синхронизировалось';}
+  }
+  b.textContent=`${dot} GitHub`; b.title=tip;
+}
+async function fetchOps(){
+  const st=await api('/api/sync'); OPSV=st.version;   // версию читаем до файла: так не пропустим правки, пришедшие между запросами
+  OPS=await api('/api/opinions');
+}
+const userIdle=()=>{const a=document.activeElement;return dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
+async function syncPoll(){
+  try{
+    const st=await api('/api/sync'); paintSync(st);
+    if(DATA&&OPSV!==null&&st.version!==OPSV&&userIdle()){
+      await fetchOps(); renderAll(); $('#status').textContent='подтянуты правки с GitHub'; $('#status').className='';
+    }
+  }catch(e){}
+}
+setInterval(syncPoll,15000);
+function fillSync(st){
+  $('#s-repo').value=st.repo; $('#s-branch').value=st.branch; $('#s-path').value=st.path; $('#s-user').value=st.user;
+  $('#s-auto').checked=st.auto; $('#s-token').value='';
+  $('#s-tokhint').textContent=st.tokenSet?'(сохранён; оставьте пустым, чтобы не менять)':'';
+  $('#s-msg').textContent=st.error||''; $('#s-msg').className='hint'+(st.error?' err':'');
+}
+$('#btn-sync').onclick=async()=>{const st=await api('/api/sync');paintSync(st);fillSync(st);$('#sync-modal').classList.remove('hidden');};
+$('#s-close').onclick=()=>$('#sync-modal').classList.add('hidden');
+$('#sync-modal').onclick=e=>{if(e.target.id==='sync-modal')$('#sync-modal').classList.add('hidden');};
+$('#s-run').onclick=async()=>{
+  const msg=$('#s-msg'), btn=$('#s-run'); btn.disabled=true; msg.className='hint'; msg.textContent='сохраняю настройки и синхронизирую...';
+  await api('/api/sync/config',{repo:$('#s-repo').value,branch:$('#s-branch').value,path:$('#s-path').value,user:$('#s-user').value,
+    token:$('#s-token').value,auto:$('#s-auto').checked});
+  const st=await api('/api/sync/run',{}); paintSync(st);
+  if(st.ok){msg.textContent='Готово: данные синхронизированы.'; if(DATA){await fetchOps();renderAll();} $('#s-token').value='';}
+  else{msg.textContent=st.error||'не удалось синхронизировать'; msg.className='hint err';}
+  btn.disabled=false;
+};
+syncPoll();
+
+(async()=>{
+  const s=await api('/api/state');
+  fillForm(s.params||s.last);
+  if(s.running) poll();
+  else if(s.data) await setData(s.data);
+  else if(s.error){$('#status').textContent=s.error;$('#status').className='err';}
+})();
+</script>
+</body></html>
