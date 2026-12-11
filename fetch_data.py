@@ -27,7 +27,9 @@ import json
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -36,6 +38,7 @@ V_DEMONS = f"{BASE}/v2/demons/listed/"
 V_RECORDS = f"{BASE}/v1/records/"
 LIMIT = 100
 DELAY = 0.25
+WORKERS = int(os.environ.get("WORKERS") or 10)   # сколько запросов одновременно
 GL_BASE = "https://api.demonlist.org"
 GL_LIMIT = 50
 RAW = "https://raw.githubusercontent.com/ksojeweu/gd-rating/refs/heads/main/"
@@ -50,6 +53,29 @@ session.headers["User-Agent"] = "pc-overlap-site/1.0"
 
 def log(*a):
     print(*a, flush=True)
+
+
+_plock = threading.Lock()
+
+
+def pmap(fn, items, label=""):
+    """fn над items в WORKERS потоках, результаты в том же порядке. Ошибка запроса возвращается как значение (RuntimeError)."""
+    items = list(items)
+    done = [0]
+
+    def safe(x):
+        try:
+            return fn(x)
+        except RuntimeError as e:
+            return e
+        finally:
+            with _plock:
+                done[0] += 1
+                if label and done[0] % 25 == 0:
+                    log(f"  {label}: {done[0]}/{len(items)}")
+
+    with ThreadPoolExecutor(WORKERS) as ex:
+        return list(ex.map(safe, items))
 
 
 # ---------------------------------------------------------------- файлы
@@ -252,24 +278,23 @@ def main():
     ext = load_ext()
 
     # уровни Global: первые gl_top мест + копии демонов Pointercrate (по внутриигровому id)
-    log(f"Уровни Global (первые {gl_top} мест)...")
-    gl_levels, misses = {}, 0
-    for pos in range(1, gl_top + 1):
-        lv = gl_get({"placement": pos})
-        if lv:
+    log(f"Уровни Global (первые {gl_top} мест), потоков: {WORKERS}...")
+    gl_levels = {}
+    for pos, lv in zip(range(1, gl_top + 1), pmap(lambda p: gl_get({"placement": p}), range(1, gl_top + 1), "места")):
+        if isinstance(lv, RuntimeError):
+            log(f"  не получилось: место {pos}: {lv}")
+            failed.append(f"Global: место {pos}")
+        elif lv:
             gl_levels[lv["id"]] = lv
-            misses = 0
-        else:
-            misses += 1
-            if misses >= 5:   # лист кончился
-                break
     have = {str(l["level_id"]) for l in gl_levels.values() if l["level_id"]}
-    for d in sorted(demons.values(), key=lambda x: x["position"]):
-        if d.get("level_id") and str(d["level_id"]) not in have:
-            lv = gl_get({"ingame_id": d["level_id"]})
-            if lv:
-                gl_levels[lv["id"]] = lv
-                have.add(str(lv["level_id"]))
+    todo = [d for d in sorted(demons.values(), key=lambda x: x["position"])
+            if d.get("level_id") and str(d["level_id"]) not in have]
+    for d, lv in zip(todo, pmap(lambda d: gl_get({"ingame_id": d["level_id"]}), todo, "поиск копий")):
+        if isinstance(lv, RuntimeError):
+            log(f"  не получилось: {d['name']}: {lv}")
+            failed.append(f"Global: {d['name']}")
+        elif lv:
+            gl_levels[lv["id"]] = lv
     log(f"  уровней Global: {len(gl_levels)}")
 
     write_json("demons.json", {str(p): d for p, d in demons.items()})
@@ -284,35 +309,31 @@ def main():
 
     log("Рекорды Pointercrate...")
     keep_pc = set()
-    for i, d in enumerate(sorted(demons.values(), key=lambda x: x["position"]), 1):
+    dl = sorted(demons.values(), key=lambda x: x["position"])
+    for d, recs in zip(dl, pmap(lambda d: pc_records(d["id"]), dl, "Pointercrate")):
         rel = f"pc/{d['id']}.json"
         keep_pc.add(rel)
-        try:
-            recs = pc_records(d["id"])
-            write_json(rel, recs)
-        except RuntimeError as e:
-            log(f"  не получилось: #{d['position']} {d['name']}: {e}")
+        if isinstance(recs, RuntimeError):
+            log(f"  не получилось: #{d['position']} {d['name']}: {recs}")
             failed.append(f"Pointercrate: {d['name']}")
             recs = read_json(os.path.join(DATA, rel), [])
+        else:
+            write_json(rel, recs)
         videos.update(youtube_id(r[3]) for r in recs)
-        if i % 25 == 0:
-            log(f"  {i}/{len(demons)}")
 
     log("Рекорды Global...")
     keep_gl = set()
-    for i, lv in enumerate(sorted(gl_levels.values(), key=lambda l: l["placement"] or 10 ** 9), 1):
+    ll = sorted(gl_levels.values(), key=lambda l: l["placement"] or 10 ** 9)
+    for lv, recs in zip(ll, pmap(lambda l: gl_records(l["id"]), ll, "Global")):
         rel = f"gl/{lv['id']}.json"
         keep_gl.add(rel)
-        try:
-            recs = gl_records(lv["id"])
-            write_json(rel, recs)
-        except RuntimeError as e:
-            log(f"  не получилось: {lv['name']}: {e}")
+        if isinstance(recs, RuntimeError):
+            log(f"  не получилось: {lv['name']}: {recs}")
             failed.append(f"Global: {lv['name']}")
             recs = read_json(os.path.join(DATA, rel), [])
+        else:
+            write_json(rel, recs)
         videos.update(youtube_id(r[3]) for r in recs)
-        if i % 25 == 0:
-            log(f"  {i}/{len(gl_levels)}")
 
     # лишние файлы (уровни, которые ушли из листа)
     for sub, keep in (("pc", keep_pc), ("gl", keep_gl)):
