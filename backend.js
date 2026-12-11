@@ -367,7 +367,7 @@
     return out;
   }
 
-  const SYNC = { cfg: null, busy: false, error: null, last: null, version: 0 };
+  const SYNC = { who: '', whoTok: '', cfg: null, busy: false, error: null, last: null, version: 0 };
   function syncCfg() {
     if (!SYNC.cfg) {
       const c = load('pcSync', {});
@@ -378,11 +378,40 @@
     return SYNC.cfg;
   }
   const syncReady = () => { const c = syncCfg(); return !!(c.repo && c.token); };
+  // Подпись для коммитов: сначала ищем хеш токена в файле pc_tokens.json ({"sha256(токен)": "Имя"}),
+  // иначе берём логин владельца токена с GitHub. Вручную имя не вводится.
+  const sha256hex = async s => {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
+  };
+  async function whoAmI() {
+    const cfg = syncCfg();
+    if (SYNC.who && SYNC.whoTok === cfg.token) return SYNC.who;
+    let who = '';
+    try {
+      const hash = await sha256hex(cfg.token);
+      const q = cfg.branch ? { ref: cfg.branch } : null;
+      const r = await gh('GET', `/repos/${cfg.repo}/contents/pc_tokens.json`, q);
+      if (r.status === 200) {
+        const j = await r.json();
+        const map = JSON.parse(fromB64(j.content) || '{}');
+        if (isObj(map) && typeof map[hash] === 'string') who = map[hash].trim();
+      }
+    } catch (e) { /* файла нет или нет crypto - не страшно */ }
+    if (!who) {
+      try {
+        const r = await gh('GET', '/user');
+        if (r.status === 200) who = String((await r.json()).login || '').trim();
+      } catch (e) { /* ignore */ }
+    }
+    if (who) { SYNC.who = who; SYNC.whoTok = cfg.token; }
+    return who;
+  }
   const syncPublic = () => {
     const c = syncCfg();
     return {
       configured: syncReady(), repo: c.repo || '', branch: c.branch || '', path: c.path || 'pc_opinions.json',
-      user: c.user || '', auto: c.auto !== false, tokenSet: !!c.token,
+      user: SYNC.who || '', auto: true, tokenSet: !!c.token,
       busy: SYNC.busy, error: SYNC.error, last: SYNC.last, version: SYNC.version,
     };
   };
@@ -440,13 +469,14 @@
         throw new Error(await ghError(r, 'чтение файла'));
       }
 
+      const who = await whoAmI();
       const remoteN = mergeOps(remote, {});
       const local = mergeOps(localOps(), {});
       const merged = mergeOps(local, remoteN);
       if (!deepEq(merged, local)) { save('pcOpinions', merged); SYNC.version++; }
       if (deepEq(merged, remoteN) || !Object.keys(merged).some(k => truthy(merged[k]))) return;
       const body = {
-        message: 'opinions: ' + (cfg.user || 'pc-overlap-site'),
+        message: 'opinions: ' + (who || 'pc-overlap-site'),
         content: toB64(JSON.stringify(sortKeys(merged), null, 1)),
       };
       if (sha) body.sha = sha;
@@ -528,15 +558,14 @@
       case '/api/yt': return { set: true };
       case '/api/sync/config': {
         const cfg = syncCfg();
-        for (const k of ['repo', 'branch', 'path', 'user']) if (k in body) cfg[k] = String(body[k]).trim();
+        if ('repo' in body) cfg.repo = String(body.repo).trim();
         let repo = cfg.repo || '';
         for (const pre of ['https://github.com/', 'http://github.com/', 'github.com/']) if (repo.startsWith(pre)) repo = repo.slice(pre.length);
         repo = repo.replace(/^\/+|\/+$/g, '');
         if (repo.endsWith('.git')) repo = repo.slice(0, -4);
         cfg.repo = repo;
-        if (!cfg.path) cfg.path = 'pc_opinions.json';
-        if (String(body.token || '').trim()) cfg.token = String(body.token).trim();
-        cfg.auto = body.auto !== false;
+        cfg.path = 'pc_opinions.json'; cfg.branch = ''; cfg.auto = true;
+        if (String(body.token || '').trim()) { cfg.token = String(body.token).trim(); SYNC.who = ''; }
         save('pcSync', cfg);
         return syncPublic();
       }
