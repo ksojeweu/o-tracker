@@ -88,42 +88,32 @@
     }));
   }
 
-  // Pointercrate: позиция -> демон (числовые ключи, как в Python)
-  async function pcDemons() {
-    const raw = await getData('demons.json');
-    const out = new Map();
-    Object.keys(raw).forEach(k => out.set(+k, raw[k]));
-    return out;
-  }
-  async function glIndex() {
-    const list = await getData('gl_levels.json');
-    const byIngame = new Map(), byPlace = new Map();
+  // Уровни - по внутриигровому ID (levels.json, levels/<id>.json), игроки - по ключам из links.json (players.json)
+  const isKey = k => /^\d+$/.test(k);   // ключ-цифры = id на Global Demonlist, иначе pc<id> (только Pointercrate)
+  // число, под которым игрок хранится в мнениях: id глобала, а для игроков только с Pointercrate - минус их id
+  const playerNum = (key, pcs) => isKey(key) ? Number(key) : (pcs && pcs.length ? -Math.min(...pcs) : null);
+
+  async function levelsIndex() {
+    const raw = await getData('levels.json');
+    const list = Object.values(raw);
+    const byPc = new Map(), byGl = new Map();
     list.forEach(l => {
-      if (l.level_id != null) byIngame.set(String(l.level_id), l);
-      if (l.placement != null) byPlace.set(l.placement, l);
+      if (l.pc) byPc.set(l.pc.position, l);
+      if (l.gl && l.gl.placement != null) byGl.set(l.gl.placement, l);
     });
-    return { list, byIngame, byPlace };
+    return { list, byPc, byGl };
   }
+  // уровень -> «демон» с позицией в выбранном листе
+  const asDemon = (l, pos) => ({
+    id: l.id, position: pos, name: l.name, level_id: l.level_id,
+    video: l.pc ? l.pc.video : null,
+    pcVerifier: l.pc ? l.pc.verifier : null,
+    glVerifier: l.gl ? l.gl.verifier : null,
+    hasGl: !!l.gl,
+  });
 
   // ------------------------------------------------------------ состояние «задачи»
   const STATE = { running: false, progress: '', error: null, data: null, params: null };
-
-  // Рекорды Pointercrate -> {pid: {name, video, progress}}
-  function completers(demon, onlyFull, withVerifier, recs) {
-    const res = new Map();
-    for (const [pid, name, progress, video] of recs) {
-      if (onlyFull && progress !== 100) continue;
-      const cur = res.get(pid);
-      if (cur === undefined || cmpTuple([progress, !!video], [cur.progress, !!cur.video]) > 0) {
-        res.set(pid, { name, video, progress });
-      }
-    }
-    if (withVerifier && demon.verifier) {
-      const v = demon.verifier;
-      res.set(v.id, { name: v.name, video: demon.video, progress: 101 });
-    }
-    return res;
-  }
 
   async function runJob(p) {
     const { target, with_verifier: withVerifier, glob, pc, pos_src: posSrc, only22 } = p;
@@ -133,27 +123,12 @@
       if (!pc && !glob) throw new Error('Включите хотя бы один источник рекордов.');
       if (top > bottom) [top, bottom] = [bottom, top];
 
-      const pcAll = await pcDemons();
-      const gl = await glIndex();
-      let demons;
-      if (posSrc === 'gl') {
-        const byLevel = new Map();
-        for (const d of pcAll.values()) if (d.level_id) byLevel.set(String(d.level_id), d);
-        const need = new Set([target]);
-        for (let i = top; i <= bottom; i++) need.add(i);
-        demons = new Map();
-        const sorted = [...need].sort((a, b) => a - b);
-        sorted.forEach((pos, i) => {
-          STATE.progress = `Позиции Global: ${i + 1}/${sorted.length}...`;
-          const g = gl.byPlace.get(pos);
-          if (!g) return;
-          const d = byLevel.get(String(g.level_id));
-          if (d) demons.set(pos, { ...d, position: pos });
-          else demons.set(pos, { id: -Number(g.id), position: pos, name: g.name, video: null, level_id: g.level_id, verifier: null });
-        });
-      } else {
-        demons = pcAll;
-      }
+      const lv = await levelsIndex();
+      const src = posSrc === 'gl' ? lv.byGl : lv.byPc;
+      const need = new Set([target]);
+      for (let i = top; i <= bottom; i++) need.add(i);
+      const demons = new Map();
+      for (const pos of need) { const l = src.get(pos); if (l) demons.set(pos, asDemon(l, pos)); }
       if (!demons.has(target)) {
         throw new Error(`Позиции ${target} нет в листе ${posSrc === 'gl' ? 'Global (в данных первые ' + ((await getData('meta.json')).gl_top) + ' мест)' : 'Pointercrate'}.`);
       }
@@ -161,44 +136,20 @@
       for (let i = top; i <= bottom; i++) if (demons.has(i) && i !== target) rng.push(i);
       if (!rng.length) throw new Error('В диапазоне нет других демонов.');
 
-      let ext = null;
-      if (glob) { STATE.progress = 'Загружаю сопоставление игроков...'; ext = await getData('ext.json'); }
-      const merge = new Map();
-      if (ext) Object.keys(ext.merge).forEach(a => merge.set(+a, ext.merge[a]));
-      const canon = g => { const seen = new Set(); while (merge.has(g) && !seen.has(g)) { seen.add(g); g = merge.get(g); } return g; };
-
-      const persons = new Map();   // ключ человека -> {pc:Set, gl, npc, ngl}
-      const glcache = new Map();   // id демона -> уровень Global или null
-      const keyPc = pid => (ext && ext.pc2key[String(pid)]) || `pc${pid}`;
-      const keyGl = uid => String(canon(Number(uid)));
-      const person = (key, src, sid, name) => {
-        let p = persons.get(key);
-        if (!p) { p = { pc: new Set(), gl: null }; persons.set(key, p); }
-        if (src === 'pc') { p.pc.add(sid); if (!('npc' in p)) p.npc = name; }
-        else { p.gl = sid; if (!('ngl' in p)) p.ngl = name; }
-      };
+      STATE.progress = 'Загружаю игроков...';
+      const players = await getData('players.json');
+      const ext = glob ? await getData('ext.json') : null;
       const isBad = (key, video) => {
-        const vids = ext ? ext.bad[key] : null;
+        const vids = ext && ext.bad ? ext.bad[key] : null;
         return !!(video && vids && vids.some(v => video.includes(v)));
-      };
-      const glFor = d => {
-        if (!glob || !d.level_id) return null;
-        if (!glcache.has(d.id)) glcache.set(d.id, gl.byIngame.get(String(d.level_id)) || null);
-        return glcache.get(d.id);
       };
 
       // заранее качаем все нужные файлы пачками - так намного быстрее, чем по одному
       const all = [demons.get(target), ...rng.map(r => demons.get(r))];
-      const files = [];
-      for (const d of all) {
-        if (pc && d.id > 0) files.push(`pc/${d.id}.json`);
-        const l = glFor(d);
-        if (l) files.push(`gl/${l.id}.json`);
-      }
       let done = 0;
-      await pool(files, 8, async f => {
-        await getData(f, { missingOk: true });
-        STATE.progress = `Загружаю рекорды: ${++done}/${files.length}`;
+      await pool(all, 8, async d => {
+        await getData(`levels/${d.id}.json`, { missingOk: true });
+        STATE.progress = `Загружаю рекорды: ${++done}/${all.length}`;
       });
       const ytDates = only22 ? ((await getData('yt_dates.json', { missingOk: true })) || {}) : {};
 
@@ -206,39 +157,33 @@
 
       async function collect(d, onlyFull) {
         const res = new Map();
-        const found = [];   // [key, progress, video, src]
+        const found = [];   // [ключ игрока, процент, видео, источник]
         const add = (key, progress, video, src) => {
           const cur = res.get(key);
           if (cur === undefined || cmpTuple([progress, !!video, src === 'pc'], [cur.progress, !!cur.video, cur.src === 'pc']) > 0) {
             res.set(key, { progress, video, src });
           }
         };
-        if (pc && d.id > 0) {
-          const recs = (await getData(`pc/${d.id}.json`, { missingOk: true })) || [];
-          for (const [pid, info] of completers(d, onlyFull, withVerifier, recs)) {
-            const key = keyPc(pid);
-            person(key, 'pc', pid, info.name);
-            found.push([key, info.progress, info.video, 'pc']);
+        const file = (await getData(`levels/${d.id}.json`, { missingOk: true })) || {};
+        if (pc) {
+          const best = new Map();
+          for (const [key, progress, video] of file.pc || []) {
+            if (onlyFull && progress !== 100) continue;
+            const cur = best.get(key);
+            if (cur === undefined || cmpTuple([progress, !!video], [cur.progress, !!cur.video]) > 0) best.set(key, { progress, video });
           }
+          const v = d.pcVerifier;
+          if (withVerifier && v) best.set(v.key, { progress: 101, video: d.video });
+          for (const [key, info] of best) found.push([key, info.progress, info.video, 'pc']);
         }
-        const lvl = glFor(d);
-        if (lvl) {
-          const recs = (await getData(`gl/${lvl.id}.json`, { missingOk: true })) || [];
-          for (const [uid, uname, percent, video] of recs) {
+        if (glob) {
+          for (const [key, percent, video] of file.gl || []) {
             if (onlyFull && percent !== 100) continue;
-            const key = keyGl(uid);
             if (isBad(key, video)) continue;
-            person(key, 'gl', canon(Number(uid)), uname);
             found.push([key, percent, video, 'gl']);
           }
-          const v = lvl.verifier;
-          if (withVerifier && v) {
-            const key = keyGl(v.id);
-            if (!isBad(key, v.video)) {
-              person(key, 'gl', canon(Number(v.id)), v.name);
-              found.push([key, 101, v.video, 'gl']);
-            }
-          }
+          const v = d.glVerifier;
+          if (withVerifier && v && !isBad(v.key, v.video)) found.push([v.key, 101, v.video, 'gl']);
         }
         const old = new Set();
         if (only22) {
@@ -275,48 +220,43 @@
         }
       }
 
-      // если рекорды Pointercrate выключены, всё равно находим id игрока там (по links.json)
-      if (!pc && ext) {
-        for (const pid of Object.keys(ext.pc2key)) {
-          const p = persons.get(ext.pc2key[pid]);
-          if (p) p.pc.add(Number(pid));
-        }
+      const playersOut = [];
+      for (const [k, lvls] of hits) {
+        const pl = players[k] || [k, []];
+        const id = playerNum(k, pl[1]);
+        if (id == null) continue;
+        playersOut.push({
+          id,
+          name: pl[0] || k,
+          levels: lvls,
+          video: mainPlayers.get(k).video,
+          videos: vids.get(k) || {},
+          progs: progs.get(k) || {},
+          pc: pl[1],
+          gl: isKey(k) ? Number(k) : null,
+        });
       }
-      const pidOf = key => { const p = persons.get(key); return p.pc.size ? Math.min(...p.pc) : -Number(p.gl); };
-      const nameOf = key => {
-        const p = persons.get(key);
-        return (ext && ext.names[key]) || p.npc || p.ngl || key;
-      };
-      const players = [...hits].map(([k, lv]) => ({
-        id: pidOf(k),
-        name: nameOf(k),
-        levels: lv,
-        video: mainPlayers.get(k).video,
-        videos: vids.get(k) || {},
-        progs: progs.get(k) || {},
-        pc: [...persons.get(k).pc].sort((a, b) => a - b),
-        gl: persons.get(k).gl,
-      }));
-      players.sort((a, b) => cmpStr(a.name.toLowerCase(), b.name.toLowerCase()));
+      playersOut.sort((a, b) => cmpStr(a.name.toLowerCase(), b.name.toLowerCase()));
 
-      const foundGl = [...glcache.values()].filter(Boolean).length;
+      const withId = all.filter(d => d.level_id != null);
+      const foundGl = withId.filter(d => d.hasGl).length;
       const levels = {};
       rng.forEach(pos => { const d = demons.get(pos); levels[String(d.id)] = { id: d.id, pos, name: d.name }; });
       STATE.data = {
         target: { id: t.id, pos: t.position, name: t.name },
         levels,
-        players,
+        players: playersOut,
         withoutCount: mainPlayers.size - hits.size,
         totalCompleters: mainPlayers.size,
         range: [top, bottom],
-        glob: { on: !!glob, found: foundGl, of: glcache.size },
+        glob: { on: !!glob, found: foundGl, of: withId.length },
         src: { pos: posSrc, pc: !!pc, gl: !!glob },
         only22: { on: !!only22, old: oldRuns.size, nodate: noDate.size },
       };
       save('pcLast', STATE.params);
       let meta = null;
       try { meta = await getData('meta.json', { missingOk: true }); } catch (e) { /* не страшно */ }
-      STATE.progress = 'Готово' + (glob ? ` · на Global найдено уровней: ${foundGl} из ${glcache.size}` : '') +
+      STATE.progress = 'Готово' + (glob ? ` · на Global найдено уровней: ${foundGl} из ${withId.length}` : '') +
         (meta && meta.generated ? ` · данные от ${meta.generated.slice(0, 16).replace('T', ' ')} UTC` : '');
     } catch (e) {
       STATE.error = e.message || String(e);
@@ -367,12 +307,13 @@
     return out;
   }
 
+  const OPS_PATH = 'pc_opinions_v2.json', OLD_OPS_PATH = 'pc_opinions.json';
   const SYNC = { who: '', whoTok: '', cfg: null, busy: false, error: null, last: null, version: 0 };
   function syncCfg() {
     if (!SYNC.cfg) {
       const c = load('pcSync', {});
       SYNC.cfg = isObj(c) ? c : {};
-      if (!SYNC.cfg.path) SYNC.cfg.path = 'pc_opinions.json';
+      SYNC.cfg.path = OPS_PATH;   // файл мнений нового формата; старый pc_opinions.json читается только при переносе
       if (SYNC.cfg.auto === undefined) SYNC.cfg.auto = true;
     }
     return SYNC.cfg;
@@ -410,12 +351,12 @@
   const syncPublic = () => {
     const c = syncCfg();
     return {
-      configured: syncReady(), repo: c.repo || '', branch: c.branch || '', path: c.path || 'pc_opinions.json',
+      configured: syncReady(), repo: c.repo || '', branch: c.branch || '', path: c.path || OPS_PATH,
       user: SYNC.who || '', auto: true, tokenSet: !!c.token,
       busy: SYNC.busy, error: SYNC.error, last: SYNC.last, version: SYNC.version,
     };
   };
-  const localOps = () => load('pcOpinions', {});
+  const localOps = () => load('pcOpinions2', {});
 
   async function gh(method, url, params, json) {
     const q = params ? '?' + new URLSearchParams(params) : '';
@@ -444,7 +385,7 @@
 
   async function doSync() {
     const cfg = syncCfg();
-    const repo = cfg.repo, path = cfg.path || 'pc_opinions.json', branch = cfg.branch || '';
+    const repo = cfg.repo, path = cfg.path || OPS_PATH, branch = cfg.branch || '';
     const url = `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
     for (let attempt = 0; attempt < 4; attempt++) {
       let r = await gh('GET', url, branch ? { ref: branch } : null);
@@ -473,7 +414,7 @@
       const remoteN = mergeOps(remote, {});
       const local = mergeOps(localOps(), {});
       const merged = mergeOps(local, remoteN);
-      if (!deepEq(merged, local)) { save('pcOpinions', merged); SYNC.version++; }
+      if (!deepEq(merged, local)) { save('pcOpinions2', merged); SYNC.version++; }
       if (deepEq(merged, remoteN) || !Object.keys(merged).some(k => truthy(merged[k]))) return;
       const body = {
         message: 'opinions: ' + (who || 'pc-overlap-site'),
@@ -489,12 +430,103 @@
     throw new Error('GitHub: не удалось записать - файл всё время менялся, попробуйте ещё раз');
   }
 
+
+  // ------------------------------------------------------------ перенос мнений со старых ID на новые
+  // Раньше уровни хранились под id демона Pointercrate (или -id уровня Global), игроки - под наименьшим id на Pointercrate
+  // (или -id на Global). Теперь: уровни - внутриигровой id, игроки - ключ из links.json. Старые мнения (в браузере и в
+  // старом файле pc_opinions.json) один раз переводятся и сливаются с новыми.
+  async function migMaps() {
+    const lv = await getData('levels.json'), pl = await getData('players.json');
+    const pcLevel = new Map(), glLevel = new Map(), pcKey = new Map();
+    Object.values(lv).forEach(l => { if (l.pc) pcLevel.set(l.pc.id, l.id); if (l.gl) glLevel.set(l.gl.id, l.id); });
+    for (const [key, v] of Object.entries(pl)) v[1].forEach(id => pcKey.set(id, key));
+    const level = old => { const n = Number(old); if (!Number.isInteger(n)) return null; const r = n > 0 ? pcLevel.get(n) : glLevel.get(-n); return r === undefined ? null : r; };
+    const player = old => {
+      const n = Number(old); if (!Number.isInteger(n) || n === 0) return null;
+      const key = n > 0 ? pcKey.get(n) : String(-n);
+      if (key === undefined) return null;
+      return playerNum(key, pl[key] ? pl[key][1] : []);
+    };
+    return { level, player };
+  }
+  function convertOps(old, M) {
+    const out = {};
+    if (!isObj(old)) return out;
+    const arr = a => (Array.isArray(a) ? a.map(M.level).filter(x => x != null) : a);
+    const conv = o => {
+      const c = { ...o };
+      for (const k of ['order', 'unkLevels', 'removedLevels', 'conf']) if (Array.isArray(o[k])) c[k] = arr(o[k]);
+      if (Array.isArray(o.unkPairs)) {
+        c.unkPairs = o.unkPairs.map(pr => (Array.isArray(pr) ? pr.map(M.level) : [null])).filter(pr => pr.length === 2 && pr[0] != null && pr[1] != null);
+      }
+      if (isObj(o.comments)) {
+        c.comments = {};
+        for (const [lid, text] of Object.entries(o.comments)) { const nl = M.level(lid); if (nl != null) c.comments[nl] = text; }
+      }
+      return c;
+    };
+    for (const key of Object.keys(old)) {
+      if (key === 'players' || key === 'players_t' || !isObj(old[key])) continue;
+      const nk = M.level(key); if (nk == null) continue;
+      const tgt = out[nk] || (out[nk] = {});
+      for (const [pid, o] of Object.entries(old[key])) {
+        const np = M.player(pid); if (np == null || !isObj(o)) continue;
+        const c = conv(o);
+        if (!isObj(tgt[np]) || (c._t || 0) >= (tgt[np]._t || 0)) tgt[np] = c;   // два старых id одного человека - берём более свежий
+      }
+    }
+    const notes = {}, times = {};
+    const pa = isObj(old.players) ? old.players : {}, ta = isObj(old.players_t) ? old.players_t : {};
+    for (const pid of new Set([...Object.keys(pa), ...Object.keys(ta)])) {
+      const np = M.player(pid); if (np == null) continue;
+      const t = ta[pid] || 0;
+      if (np in times && times[np] > t) continue;
+      if (pid in pa) notes[np] = pa[pid]; else delete notes[np];
+      if (t) times[np] = t;
+    }
+    out.players = notes; out.players_t = times;
+    return out;
+  }
+  let migP = null, migFailAt = 0;
+  async function migrate() {
+    const needLocal = !load('pcMig2', false);
+    const cfg0 = syncCfg();
+    const remoteTag = 'pcMig2r:' + (cfg0.repo || '');
+    const needRemote = syncReady() && !load(remoteTag, false);
+    if (!needLocal && !needRemote) return;
+    const M = await migMaps();   // если новых данных ещё нет - позже попробуем снова
+    let acc = localOps();
+    if (needLocal) {
+      const oldLocal = load('pcOpinions', null);
+      if (isObj(oldLocal) && Object.keys(oldLocal).length) acc = mergeOps(acc, convertOps(oldLocal, M));
+    }
+    if (needRemote) {
+      const r = await gh('GET', `/repos/${cfg0.repo}/contents/${OLD_OPS_PATH.split('/').map(encodeURIComponent).join('/')}`, cfg0.branch ? { ref: cfg0.branch } : null);
+      if (r.status === 200) {
+        const j = await r.json();
+        let remote = {};
+        try { remote = JSON.parse(fromB64(j.content || '') || '{}'); } catch (e) { throw new Error('GitHub: старый файл мнений - не корректный JSON'); }
+        acc = mergeOps(acc, convertOps(remote, M));
+      } else if (r.status !== 404) {
+        throw new Error(await ghError(r, 'чтение старого файла мнений'));
+      }
+    }
+    save('pcOpinions2', acc); SYNC.version++;
+    if (needLocal) save('pcMig2', true);
+    if (needRemote) save(remoteTag, true);
+  }
+  function ensureMigrated() {
+    if (Date.now() - migFailAt < 30000) return Promise.resolve();
+    if (!migP) migP = migrate().catch(e => { migFailAt = Date.now(); SYNC.error = SYNC.error || ('перенос мнений: ' + (e.message || e)); }).finally(() => { migP = null; });
+    return migP;
+  }
+
   let syncChain = Promise.resolve();
   function runSync() {
     if (!syncReady()) return Promise.resolve('GitHub не настроен');
     const job = syncChain.then(async () => {
       SYNC.busy = true;
-      try { await doSync(); SYNC.error = null; SYNC.last = Math.floor(Date.now() / 1000); }
+      try { await ensureMigrated(); await doSync(); SYNC.error = null; SYNC.last = Math.floor(Date.now() / 1000); }
       catch (e) { SYNC.error = e.message || String(e); }
       finally { SYNC.busy = false; }
       return SYNC.error;
@@ -522,14 +554,11 @@
         case '/api/state': return JSON.parse(JSON.stringify({ ...STATE, last: load('pcLast', null) }));
         case '/api/levels':
           try {
-            if (q.get('src') === 'gl') {
-              const { list } = await glIndex();
-              return { levels: list.filter(l => l.placement).map(l => ({ pos: l.placement, name: l.name || '?' })).sort((a, b) => a.pos - b.pos) };
-            }
-            const d = await pcDemons();
-            return { levels: [...d.keys()].sort((a, b) => a - b).map(p => ({ pos: p, name: d.get(p).name })) };
+            const { byPc, byGl } = await levelsIndex();
+            const src = q.get('src') === 'gl' ? byGl : byPc;
+            return { levels: [...src.entries()].map(([pos, l]) => ({ pos, name: l.name || '?' })).sort((a, b) => a.pos - b.pos) };
           } catch (e) { return { error: e.message }; }
-        case '/api/opinions': return localOps();
+        case '/api/opinions': await ensureMigrated(); return localOps();
         case '/api/yt': return { set: true };   // даты видео уже посчитаны в data/, ключ в браузере не нужен
         case '/api/sync': return syncPublic();
       }
@@ -547,11 +576,12 @@
         return { started: startJob(params) };
       }
       case '/api/opinions': {
+        await ensureMigrated();
         const key = String(body.key);
         const incoming = key === 'players'
           ? { players: body.opinions || {}, players_t: body.times || {} }
           : { [key]: body.opinions };
-        save('pcOpinions', mergeOps(incoming, localOps()));   // сливаем по игрокам, чужие правки не затираем
+        save('pcOpinions2', mergeOps(incoming, localOps()));   // сливаем по игрокам, чужие правки не затираем
         schedulePush();
         return { ok: true };
       }
@@ -564,7 +594,7 @@
         repo = repo.replace(/^\/+|\/+$/g, '');
         if (repo.endsWith('.git')) repo = repo.slice(0, -4);
         cfg.repo = repo;
-        cfg.path = 'pc_opinions.json'; cfg.branch = ''; cfg.auto = true;
+        cfg.path = OPS_PATH; cfg.branch = ''; cfg.auto = true;
         if (String(body.token || '').trim()) { cfg.token = String(body.token).trim(); SYNC.who = ''; }
         save('pcSync', cfg);
         return syncPublic();
