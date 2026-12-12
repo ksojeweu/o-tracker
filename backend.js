@@ -112,6 +112,17 @@
     hasGl: !!l.gl,
   });
 
+  let playerIdx = null;   // число игрока (как в мнениях) -> {name, pc, gl}
+  async function playersById() {
+    if (playerIdx) return playerIdx;
+    const pl = await getData('players.json'), m = new Map();
+    for (const [key, v] of Object.entries(pl)) {
+      const id = playerNum(key, v[1]);
+      if (id != null) m.set(id, { name: v[0] || key, pc: v[1], gl: isKey(key) ? Number(key) : null });
+    }
+    return (playerIdx = m);
+  }
+
   // ------------------------------------------------------------ состояние «задачи»
   const STATE = { running: false, progress: '', error: null, data: null, params: null };
 
@@ -268,7 +279,7 @@
   function startJob(params) {
     if (STATE.running) return false;
     STATE.running = true; STATE.error = null; STATE.params = params; STATE.progress = 'Загружаю список демонов...';
-    if (params.refresh) memo.clear();   // «обновить»: перечитать файлы с сайта
+    if (params.refresh) { memo.clear(); playerIdx = null; }   // «обновить»: перечитать файлы с сайта
     runJob({
       target: params.target, top: params.top, bottom: params.bottom, with_verifier: params.verifier,
       glob: params.glob, pc: params.pc, pos_src: params.pos_src, only22: params.only22,
@@ -557,6 +568,21 @@
             const { byPc, byGl } = await levelsIndex();
             const src = q.get('src') === 'gl' ? byGl : byPc;
             return { levels: [...src.entries()].map(([pos, l]) => ({ pos, name: l.name || '?' })).sort((a, b) => a.pos - b.pos) };
+          } catch (e) { return { error: e.message }; }
+        case '/api/catalog':   // все уровни: id -> [название, позиция в выбранном листе]
+          try {
+            const { list } = await levelsIndex();
+            const src = q.get('src') === 'gl' ? 'gl' : 'pc';
+            const out = {};
+            for (const l of list) { const e = l[src]; out[l.id] = [l.name || '?', e ? (src === 'gl' ? e.placement : e.position) : null]; }
+            return { levels: out };
+          } catch (e) { return { error: e.message }; }
+        case '/api/players':   // ?ids=1,2,3 -> {id: {name, pc, gl}}
+          try {
+            const idx = await playersById();
+            const out = {};
+            for (const s of (q.get('ids') || '').split(',')) { const id = Number(s); if (s && idx.has(id)) out[id] = idx.get(id); }
+            return { players: out };
           } catch (e) { return { error: e.message }; }
         case '/api/opinions': await ensureMigrated(); return localOps();
         case '/api/yt': return { set: true };   // даты видео уже посчитаны в data/, ключ в браузере не нужен
