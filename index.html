@@ -801,11 +801,40 @@ function mapOrder(pid,nodes){
   }
   return rows;
 }
-function edgeSvg(e,g,P,pid){
+// Длинные стрелки (не между соседними строками) и стрелки «против порядка» ведём сбоку, каждую по своей дорожке.
+// Дорожку могут делить только стрелки, которые не пересекаются по высоте.
+function mapRoutes(list,P){
+  let half=MW/2; for(const p of P.values()) half=Math.max(half,Math.abs(p.x)+MW/2);
+  const span=e=>{const a=P.get(e.a).row,b=P.get(e.b).row;return [Math.min(a,b),Math.max(a,b)];};
+  const far=list.filter(e=>{const d=P.get(e.b).row-P.get(e.a).row;return Math.abs(d)>1||(e.k==='gt'&&d<0);})
+    .sort((x,y)=>{const a=span(x),b=span(y);return (a[1]-a[0])-(b[1]-b[0])||a[0]-b[0];});   // короткие - ближе к уровням
+  const lanes={'1':[],'-1':[]}, R=new Map(), ports=new Map();
+  for(const e of far){
+    const [lo,hi]=span(e);
+    const free=s=>{let i=0;while((lanes[s][i]||[]).some(([a,b])=>lo<=b&&a<=hi)) i++;return i;};
+    const r=free(1), l=free(-1), side=r<=l?1:-1, lane=side===1?r:l;
+    (lanes[side][lane]??=[]).push([lo,hi]);
+    const rt={side,x:side*(half+24+lane*16)}; R.set(e,rt);
+    for(const [end,me,other] of [['ya',e.a,e.b],['yb',e.b,e.a]]){
+      const k=me+':'+side, up=P.get(other).row<P.get(me).row;
+      if(!ports.has(k)) ports.set(k,[]);
+      ports.get(k).push({rt,end,y:P.get(me).y,ord:up?-1000-lane:1000+lane});
+    }
+  }
+  // несколько стрелок у одного края уровня - разносим по высоте, чтобы не слипались
+  for(const a of ports.values()) a.sort((x,y)=>x.ord-y.ord).forEach((q,i)=>q.rt[q.end]=q.y-MH/2+MH*(i+1)/(a.length+1));
+  return R;
+}
+function edgeSvg(e,g,P,pid,rt){
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k==='q'?'q':'gt',e.ok?'ok':(e.virtual?'yt':'un')];
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
-  if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
+  if(rt){   // обход сбоку: от края a по дорожке к краю b
+    const s=rt.side, x1=A.x+s*MW/2, x2=B.x+s*MW/2, X=rt.x, v=rt.yb>rt.ya?1:-1, c=Math.min(8,Math.abs(rt.yb-rt.ya)/2);
+    d=`M${x1} ${rt.ya} L${X-s*c} ${rt.ya} Q${X} ${rt.ya} ${X} ${rt.ya+v*c} L${X} ${rt.yb-v*c} Q${X} ${rt.yb} ${X-s*c} ${rt.yb} L${x2} ${rt.yb}`;
+    mx=X; my=(rt.ya+rt.yb)/2;
+    if(e.k==='gt'&&B.y<A.y) cls.push('bad');
+  }else if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
     if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2;d=`M${A.x} ${y1} C${A.x} ${y1+dy} ${B.x} ${y2-dy} ${B.x} ${y2}`;mx=(A.x+B.x)/2;my=(y1+y2)/2;}
     else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
     else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
@@ -821,7 +850,9 @@ function mapSvg(pid){
   rows.forEach((r,i)=>r.forEach((id,j)=>P.set(id,{x:(j-(r.length-1)/2)*(MW+GAPX),y:i*ROWH,row:i})));
   MAPST[pid]={rows,P};
   let ed='', nd='';
-  for(const g of m.pairs.values()){const e=g.eff;if(e&&P.has(e.a)&&P.has(e.b)) ed+=edgeSvg(e,g,P,pid);}
+  const vis=[...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)), R=mapRoutes(vis.map(g=>g.eff),P);
+  for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff));
+  MAPST[pid].xs=[...R.values()].map(r=>r.x);
   for(const [id,pt] of P){
     const n=byId.get(id), sel=(MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id)||LINKSRC===id;
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
@@ -833,6 +864,7 @@ function fitView(pid,w,h){
   const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   for(const p of st.P.values()){x0=Math.min(x0,p.x-MW/2);x1=Math.max(x1,p.x+MW/2);y0=Math.min(y0,p.y-MH/2);y1=Math.max(y1,p.y+MH/2);}
+  for(const x of st.xs||[]){x0=Math.min(x0,x-10);x1=Math.max(x1,x+10);}
   const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-40)/(y1-y0))*1.0);
   return {k,tx:w/2-((x0+x1)/2)*k,ty:20-y0*k};
 }
