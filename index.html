@@ -95,6 +95,11 @@ a.chip:hover{text-decoration:underline}
 .row .ok:checked::after{opacity:1}
 .banner{background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;margin-bottom:8px}
 .row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.zone{display:flex;flex-direction:column;gap:6px;min-height:30px;border-radius:8px}
+.zone.over{outline:2px dashed #d97706;outline-offset:2px}
+.zlab{font-size:12px;opacity:.65;margin:4px 0 0}
+.row[draggable=true]{cursor:grab}
+.row.dragging{opacity:.4}
 .row.tgt{background:var(--tgt);border-color:#d97706;font-weight:600}
 .row.unkl{opacity:.65}
 .row.dragging{opacity:.3}
@@ -379,7 +384,7 @@ function model(pid){
     g.eff=live.reduce((b,e)=>!b||better(e,b)?e:b,null);
     g.changed=new Set(live.map(verdictOf)).size>1;   // про пару говорили разное: передумал или врёт
     const e=g.eff; if(!e) continue;
-    const pv=e.ok||(e.s==='y');   // для просмотра: подтверждённое или любое из YouTube
+    const pv=e.ok||e.s==='y'||e.dr;   // для просмотра: подтверждённое, любое из YouTube или созданное перетаскиванием
     if(e.k==='q'){qAll.add(k);if(e.ok)qOk.add(k);if(pv)qPv.add(k);}
     else{link(adjAll,e.a,e.b);if(e.ok)link(adjOk,e.a,e.b);if(pv)link(adjPv,e.a,e.b);}
   }
@@ -403,6 +408,8 @@ function rel(p,l){
   return relCore(m,tid(),l,YTPV?'pv':true)||relCore(m,tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
 }
 // real=true: только настоящие галочки (для вкладки «Мнения»); иначе с учётом просмотра YouTube (для итогов)
+// отношение для вкладки «Мнения»: по всем действующим мнениям (с галочкой и без), иначе порядок листа
+const relAll=(p,l)=>relCore(model(p.id),tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
 const isConf=(p,l,real)=>relCore(model(p.id),tid(),l,YTPV&&!real?'pv':true)!==null;
 const isRm=(p,l)=>model(p.id).rm.has(l);
 const isEx=p=>model(p.id).ex.has(tid());
@@ -698,13 +705,14 @@ function renderEditor(p){
   const vis=others.filter(l=>!m.rm.has(l)), gone=others.filter(l=>m.rm.has(l));
   const tv=vurl(p,T);
   let h=`<div class="row tgt"><span class="nm">★ ${esc(lname(T))}</span><small>целевой${tv?` · <a href="${esc(tv)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</small></div>`;
-  vis.forEach(id=>{
-    const r=rel(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
+  const rowOf=id=>{
+    let h='';
+    const r=relAll(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
     const vu=vurl(p,id), ttl=esc(lname(id))+esc(pgs(progOf(p,id)));
     const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео прохождения">${ttl} ▶</a>`:`<span class="nm" title="видео нет">${ttl}</span>`;
     const info=e?`${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}`:'как в листе';
     const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',q:'q'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
-    h+=`<div class="row" data-id="${id}">${nmHtml}
+    h+=`<div class="row" data-id="${id}" draggable="true" title="можно перетащить: выше / ниже целевого / неизвестно">${nmHtml}
       <span class="chip ${r==='?'?'unk':r}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':'? не сравниваются'}</span>
       <small class="mut">${info}</small>${g&&g.changed?' <span class="warn" title="про эту пару говорили разное">⚠</span>':''}
       ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('q','?','не сравниваются / неизвестно')}
@@ -716,7 +724,12 @@ function renderEditor(p){
       if(OPEN.panel==='cmt') h+=`<textarea class="cm" data-id="${id}" placeholder="комментарий: ${esc(p.name)} — ${esc(lname(id))}">${esc(m.cmt.get(id)||'')}</textarea>`;
       else h+=pairPanel(p.id,id,T,lname,OPEN.pre);
     }
-  });
+    return h;
+  };
+  const grp={up:[],down:[],unk:[]};
+  vis.forEach(id=>grp[({up:'up',down:'down'})[relAll(p,id)]||'unk'].push(id));   // vis уже по позициям
+  const zone=(z,lab)=>`<div class="zlab">${lab} (${grp[z].length})</div><div class="zone" data-zone="${z}">${grp[z].map(rowOf).join('')}</div>`;
+  h=zone('up','↑ Сложнее целевого')+h+zone('down','↓ Легче целевого')+zone('unk','? Неизвестно / не сравниваются');
   const allOk=vis.length>0&&vis.every(x=>isConf(p,x,true));
   $('#editor').innerHTML=`
     <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
@@ -726,7 +739,7 @@ function renderEditor(p){
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
     ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
     <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ ?</b> — записать новое ручное мнение (с датой и источником),
-      <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
+      <b>перетащите</b> уровень выше/ниже целевого или в «неизвестно» — это создаст мнение без галочки (оно видно в просмотре YouTube на вкладке «Итоги»), <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
     <div id="ytblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
@@ -744,6 +757,20 @@ function renderEditor(p){
     else if(act==='hist'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?null:{id,panel:'pair',pre:null};renderOpinions();}
     else if(act==='cmt'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='cmt'?null:{id,panel:'cmt'};renderOpinions();$('#rows .cm')?.focus();}
     else if(act==='rmlvl') removeRecord(p,id);
+  };
+  let drag=null;   // перетаскивание: новое мнение только относительно целевого, без галочки
+  rows.ondragstart=e=>{const r=e.target.closest&&e.target.closest('.row[data-id]'); if(!r) return; drag=+r.dataset.id; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(drag)); r.classList.add('dragging');};
+  rows.ondragend=()=>{drag=null; rows.querySelectorAll('.dragging,.over').forEach(x=>x.classList.remove('dragging','over'));};
+  rows.ondragover=e=>{const z=e.target.closest('.zone'); if(drag==null||!z) return; e.preventDefault(); rows.querySelectorAll('.zone.over').forEach(x=>{if(x!==z)x.classList.remove('over');}); z.classList.add('over');};
+  rows.ondrop=e=>{
+    const z=e.target.closest('.zone'); if(drag==null||!z) return; e.preventDefault();
+    const id=drag, to=z.dataset.zone; drag=null;
+    if(relAll(p,id)===({up:'up',down:'down',unk:'?'})[to]) {renderOpinions(); return;}
+    const g=m.pairs.get(pkey(T,id)), old=g&&g.eff;
+    const ev={p:p.id,d:today(),s:'m',dr:true,ok:false,...(old&&old.c?{c:old.c}:{})};
+    if(to==='up') putEv({...ev,k:'gt',a:id,b:T});
+    else if(to==='down') putEv({...ev,k:'gt',a:T,b:id});
+    else putEv({...ev,k:'q',a:id,b:T});
   };
   rows.onchange=e=>{   // поставили или сняли галочку
     const t=e.target.closest('.ok'); if(!t) return;
