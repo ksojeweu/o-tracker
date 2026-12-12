@@ -22,6 +22,7 @@
     data/players.json       {ключ игрока: [ник, [id аккаунтов Pointercrate]]}
                             ключ - как в links.json: id глобала (цифры) или pc<id>, если аккаунта на глобале нет;
                             слияния аккаунтов из fix.json уже применены
+    data/pl/<0..63>.json    {число игрока: [[id уровня, процент, видео], ...]} - все уровни игрока (число = id глобала или -минимальный id на Pointercrate)
     data/yt_dates.json      id видео YouTube -> дата публикации (ГГГГ-ММ-ДД, "" если не удалось узнать)
     data/ext.json           {"bad": {ключ игрока: [видео, которые не засчитывать]}} (fix.json -> removals)
 
@@ -421,6 +422,41 @@ def main():
         out_players[key] = [ext["names"].get(key) or p["name"] or key, pcs]
     write_json("players.json", out_players)
     log(f"  игроков: {len(out_players)}")
+
+    # файлы игроков (для вкладки «Игроки»): все уровни, на которых у игрока есть рекорд. Число игрока - как в backend.js (playerNum)
+    def player_num(key):
+        if key.isdigit():
+            return int(key)
+        pcs = out_players[key][1]
+        return -min(pcs) if pcs else None
+
+    best = {}   # число игрока -> {id уровня: [процент, видео]}
+
+    def put_level(key, lid, percent, video):
+        pid = player_num(key)
+        if pid is None:
+            return
+        cur = best.setdefault(pid, {}).get(lid)
+        if cur is None or (percent, bool(video)) > (cur[0], bool(cur[1])):
+            best[pid][lid] = [percent, video]
+
+    for lid, lv in levels.items():
+        for key, percent, video in rec_pc.get(lid, []) + rec_gl.get(lid, []):
+            put_level(key, lid, percent, video)
+        if lv["pc"] and lv["pc"]["verifier"]:
+            put_level(lv["pc"]["verifier"]["key"], lid, 101, lv["pc"]["video"])
+        if lv["gl"] and lv["gl"]["verifier"]:
+            put_level(lv["gl"]["verifier"]["key"], lid, 101, lv["gl"]["verifier"].get("video"))
+    buckets = {}
+    for pid, lvs in best.items():
+        buckets.setdefault(abs(pid) % 64, {})[str(pid)] = sorted([lid, v[0], v[1]] for lid, v in lvs.items())
+    for n, content in buckets.items():
+        write_json(f"pl/{n}.json", content)
+    pl_dir = os.path.join(DATA, "pl")
+    if os.path.isdir(pl_dir):
+        for name in os.listdir(pl_dir):
+            if not name.endswith(".json") or int(name[:-5]) not in buckets:
+                os.remove(os.path.join(pl_dir, name))
 
     # прошлый формат (папки pc/, gl/ и два файла со списками уровней) больше не нужен
     for old in ("pc", "gl"):
