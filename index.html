@@ -767,11 +767,11 @@ const MW=176, MH=32, ROWH=54, GAPX=16;
 const catName=id=>{const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
 const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 
-// пройденные игроком уровни
+// уровни, на которых у игрока есть рекорд
 function mapNodes(pid){
   const m=model(pid), seen=new Map();
-  // только пройденные: 100% и верификации (101)
-  for(const [l,pc,v] of (PLV[pid]||[])) if(pc==null||pc>=100) seen.set(l,{id:l,pct:pc,video:v,own:true});
+  // только уровни с рекордом из листов (любой процент); мнения сами по себе уровень на карту не добавляют
+  for(const [l,pc,v] of (PLV[pid]||[])) seen.set(l,{id:l,pct:pc,video:v,own:true});
   return [...seen.values()].map(n=>{const c=CAT&&CAT[n.id];return {...n,name:c?c[0]:'уровень '+n.id,pos:c&&c[1]!=null?c[1]:1e9};});
 }
 // Порядок уровней сверху вниз: по позиции в листе, но так, чтобы выполнялись мнения «a сложнее b» (топологическая сортировка).
