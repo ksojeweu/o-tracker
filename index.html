@@ -176,6 +176,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .mn text{fill:var(--fg);font:12.5px system-ui,sans-serif;pointer-events:none}
 .map .mn text.pc{fill:var(--mut);font-size:11px}
 .map .mn.ext rect{stroke-dasharray:4 3}
+.map .sk{stroke:var(--mut);stroke-width:1.3;stroke-dasharray:3 4;opacity:.75;pointer-events:none}
 .map .mn.rmv{opacity:.4}
 .map .mn.sel rect{stroke:var(--acc);stroke-width:2.6}
 .map .mn.drag{opacity:.85}
@@ -351,7 +352,7 @@ const dname=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id])
 function ytEvs(pid){   // мнения из описаний видео -> виртуальные события
   const rows=(YT&&YT.by.get(String(pid)))||[];
   return rows.map(r=>({id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${r.verdict==='?'?'q':'gt'}`,
-    p:pid,k:r.verdict==='?'?'q':'gt',a:r.level_id,b:r.other_id,d:r.date,s:'y',v:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0}));
+    p:pid,k:r.verdict==='?'?'q':'gt',a:r.level_id,b:r.other_id,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0}));
 }
 const verdictOf=e=>e.k==='q'?'?':`${e.a}>${e.b}`;
 // какое из двух мнений о паре действует: ручное важнее автоматического из YouTube, дальше - более свежая дата
@@ -631,6 +632,7 @@ function pairPanel(pid,a,b,nm,pre){
   const hist=all.length?all.map(e=>`<div class="hrow${g.eff===e?' cur':''}${e.off?' off':''}">
       <b>${esc(e.d||'без даты')}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''}${g.eff===e?' <small class="mut">· действует сейчас</small>':''}
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
+      ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
       <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button></span></div>`).join('')
     :'<p class="hint">Мнений об этой паре пока нет.</p>';
@@ -930,6 +932,10 @@ function mapSvg(pid){
   rows.forEach((r,i)=>r.forEach((id,j)=>P.set(id,{x:(j-(r.length-1)/2)*(MW+GAPX),y:i*ROWH,row:i})));
   MAPST[pid]={rows,P};
   let ed='', nd='';
+  for(const [i,r] of rows.entries()){   // «шпажка» на каждую строку сложности: уровни нанизаны на неё серединами
+    const xs=r.map(id=>P.get(id).x), y=i*ROWH;
+    ed+=`<line class="sk" x1="${Math.min(...xs)-MW/2-SKW}" x2="${Math.max(...xs)+MW/2+SKW}" y1="${y}" y2="${y}"/>`;
+  }
   const vis=mapReduce([...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)),P), R=mapRoutes(vis.map(g=>g.eff),P);
   for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff));
   MAPST[pid].xs=[...R.values()].map(r=>r.x);
@@ -940,11 +946,17 @@ function mapSvg(pid){
   }
   return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${ed}${nd}</g>`;
 }
+const SKW=14;   // на сколько «шпажка» выступает за уровни по бокам
+function mapBounds(pid){   // границы содержимого карты
+  const st=MAPST[pid]; if(!st||!st.P.size) return null;
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const p of st.P.values()){x0=Math.min(x0,p.x-MW/2-SKW);x1=Math.max(x1,p.x+MW/2+SKW);y0=Math.min(y0,p.y-MH/2);y1=Math.max(y1,p.y+MH/2);}
+  for(const x of st.xs||[]){x0=Math.min(x0,x-10);x1=Math.max(x1,x+10);}
+  return {x0,x1,y0,y1};
+}
 function fitView(pid,w,h){
   const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
-  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  for(const p of st.P.values()){x0=Math.min(x0,p.x-MW/2);x1=Math.max(x1,p.x+MW/2);y0=Math.min(y0,p.y-MH/2);y1=Math.max(y1,p.y+MH/2);}
-  for(const x of st.xs||[]){x0=Math.min(x0,x-10);x1=Math.max(x1,x+10);}
+  const {x0,x1,y0,y1}=mapBounds(pid);
   const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-40)/(y1-y0))*1.0);
   return {k,tx:w/2-((x0+x1)/2)*k,ty:20-y0*k};
 }
@@ -988,8 +1000,19 @@ function nodeDrop(pid,id,cy){
 function bindMap(pid,player){
   const svg=$('#mapsvg'); if(!svg) return;
   const g=$('#mapg'), st=MAPST[pid], V=MAPV[pid]??=fitView(pid,svg.clientWidth||900,svg.clientHeight||560);
-  const apply=()=>g.setAttribute('transform',`translate(${V.tx} ${V.ty}) scale(${V.k})`); apply();
-  const zoom=(f,px,py)=>{const k2=Math.max(.12,Math.min(3,V.k*f));V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
+  // края карты: нельзя уехать от содержимого и бесконечно менять масштаб
+  const apply=()=>{
+    const W=svg.clientWidth||900, H=svg.clientHeight||560, B=mapBounds(pid), pad=40;
+    if(B){
+      const fk=fitView(pid,W,H).k; V.k=Math.max(fk*.9,Math.min(Math.max(2.5,fk),V.k));
+      const cl=(t,lo,hi)=>lo>hi?(lo+hi)/2:Math.max(lo,Math.min(hi,t));   // содержимое меньше окна - держим по центру
+      V.tx=cl(V.tx,W-B.x1*V.k-pad,-B.x0*V.k+pad);
+      V.ty=cl(V.ty,H-B.y1*V.k-pad,-B.y0*V.k+pad);
+    }
+    g.setAttribute('transform',`translate(${V.tx} ${V.ty}) scale(${V.k})`);
+  };
+  apply();
+  const zoom=(f,px,py)=>{const k2=V.k*f;V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
   svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
   let d=null;
   svg.addEventListener('pointerdown',e=>{
