@@ -325,6 +325,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
 // gt - «a сложнее b», q - «a и b не сравниваются», cm - комментарий к уровню a, rm - рекорд на уровне a убран, ex - игрок вычеркнут из цели a.
 // События не удаляются: отозванное помечается off, поэтому история видна целиком. Мнения из описаний YouTube подмешиваются как «виртуальные».
 let EVS={}, EVV=0, CAT=null, CATSRC=null, YT=null;
+let YTPV=false;   // просмотр: считать все мнения из YouTube принятыми (только на экране, ничего не сохраняется)
 const MODEL=new Map();          // кеш: id игрока -> разобранные мнения (сбрасывается при любой правке)
 const tid=()=>DATA.target.id;
 const lvl=id=>id===tid()?DATA.target:DATA.levels[id];
@@ -370,7 +371,7 @@ function model(pid){
   for(const [l,e] of rmE) if(!e.off) rm.add(l);
   for(const [l,e] of exE) if(!e.off) ex.add(l);
   for(const [l,e] of cmE) if(!e.off&&String(e.c||'').trim()) cmt.set(l,e.c);
-  const adjAll=new Map(), adjOk=new Map(), qAll=new Set(), qOk=new Set();
+  const adjAll=new Map(), adjOk=new Map(), adjPv=new Map(), qAll=new Set(), qOk=new Set(), qPv=new Set();
   const link=(mp,a,b)=>{if(!mp.has(a))mp.set(a,[]);mp.get(a).push(b);};
   for(const [k,g] of pairs){
     g.all.sort((x,y)=>(y.d||'').localeCompare(x.d||'')||(y.t||0)-(x.t||0));   // от новых к старым
@@ -378,10 +379,11 @@ function model(pid){
     g.eff=live.reduce((b,e)=>!b||better(e,b)?e:b,null);
     g.changed=new Set(live.map(verdictOf)).size>1;   // про пару говорили разное: передумал или врёт
     const e=g.eff; if(!e) continue;
-    if(e.k==='q'){qAll.add(k);if(e.ok)qOk.add(k);}
-    else{link(adjAll,e.a,e.b);if(e.ok)link(adjOk,e.a,e.b);}
+    const pv=e.ok||(e.s==='y');   // для просмотра: подтверждённое или любое из YouTube
+    if(e.k==='q'){qAll.add(k);if(e.ok)qOk.add(k);if(pv)qPv.add(k);}
+    else{link(adjAll,e.a,e.b);if(e.ok)link(adjOk,e.a,e.b);if(pv)link(adjPv,e.a,e.b);}
   }
-  m={pairs,cmt,rm,ex,adjAll,adjOk,qAll,qOk}; MODEL.set(pid,m); return m;
+  m={pairs,cmt,rm,ex,adjAll,adjOk,adjPv,qAll,qOk,qPv}; MODEL.set(pid,m); return m;
 }
 function reach(adj,from,to){   // есть ли цепочка «сложнее» от from до to
   const seen=new Set([from]), st=[from];
@@ -390,17 +392,18 @@ function reach(adj,from,to){   // есть ли цепочка «сложнее�
 }
 // отношение уровня L к цели T по мнениям игрока: 'up' - L сложнее, 'down' - легче, '?' - не сравниваются, null - мнения нет
 function relCore(m,T,L,okOnly){
-  const adj=okOnly?m.adjOk:m.adjAll, up=reach(adj,L,T), down=reach(adj,T,L);
+  const adj=okOnly==='pv'?m.adjPv:okOnly?m.adjOk:m.adjAll, up=reach(adj,L,T), down=reach(adj,T,L);
   if(up&&down) return '?';
   if(up) return 'up'; if(down) return 'down';
-  return (okOnly?m.qOk:m.qAll).has(pkey(T,L))?'?':null;
+  return (okOnly==='pv'?m.qPv:okOnly?m.qOk:m.qAll).has(pkey(T,L))?'?':null;
 }
 // Итоги: считаются только подтверждённые мнения (✓); неподтверждённые показываются зачёркнутыми, а если мнения нет - берётся порядок листа
 function rel(p,l){
   const m=model(p.id); if(m.rm.has(l)) return 'x';
-  return relCore(m,tid(),l,true)||relCore(m,tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
+  return relCore(m,tid(),l,YTPV?'pv':true)||relCore(m,tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
 }
-const isConf=(p,l)=>relCore(model(p.id),tid(),l,true)!==null;
+// real=true: только настоящие галочки (для вкладки «Мнения»); иначе с учётом просмотра YouTube (для итогов)
+const isConf=(p,l,real)=>relCore(model(p.id),tid(),l,YTPV&&!real?'pv':true)!==null;
 const isRm=(p,l)=>model(p.id).rm.has(l);
 const isEx=p=>model(p.id).ex.has(tid());
 function getCmt(p,l){
@@ -530,6 +533,7 @@ function renderSummary(){
      Целевой: <b>#${T.pos} ${esc(T.name)}</b> · диапазон #${DATA.range[0]}–#${DATA.range[1]} ·
      прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
      <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>?</b> — мнения нет.<br>
+     ${YTPV?'<b>Просмотр: все мнения из YouTube показаны как принятые, на самом деле они не подтверждены и ничего не сохранено.</b><br>':''}
      <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой во вкладке «Мнения» и не считаются.<br>
      Сортировка: сверху уровни, которые чаще «побеждают» целевой (доля ↑ среди ↑ и ↓), снизу — которые чаще проигрывают; ${SORT==='pos'?'при равной доле — по позиции в листе (выше тот, что ближе к топу)':'при равной доле выше тот, у кого больше мнений (6:3 выше 4:2)'}; уровни без единого мнения — в самом низу.<br>
      Выделен уровень с ровно 50%; если такого нет — ближайшие к 50% сверху (больше) и снизу (меньше).</p>
@@ -540,6 +544,7 @@ function renderSummary(){
      <div class="card"><b>${S.up+S.down+S.unk}</b><span>всего сравнений (игрок × уровень)</span></div>
    </div>
    <div class="toolbar"><button id="btn-csv">Скачать CSV</button>
+     <button id="btn-ytpv" class="${YTPV?'act':''}" title="посмотреть итоги, как если бы все мнения из YouTube были приняты. Галочки и статусы не меняются">${YTPV?'👁 YouTube принят (просмотр) — выключить':'👁 Принять все мнения YouTube (просмотр)'}</button>
      <div class="dd-wrap">Уровни с равным процентом:
       <span class="dd" id="sort-dd"><button type="button" class="dd-btn">${SORT==='pos'?'по позиции':'по числу мнений'}<svg viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="dd-list hidden"><div class="dd-opt ${SORT==='cnt'?'on':''}" data-v="cnt">по числу мнений</div><div class="dd-opt ${SORT==='pos'?'on':''}" data-v="pos">по позиции</div></div></span></div></div>
@@ -550,6 +555,10 @@ function renderSummary(){
       <td>${chips(r)}</td></tr>`).join('')}
    </tbody></table>`;
   $('#btn-csv').onclick=exportCsv;
+  $('#btn-ytpv').onclick=async()=>{
+    if(!YTPV){try{await ensureYt();MODEL.clear();}catch(e){}}   // мнения YouTube должны быть загружены
+    YTPV=!YTPV; renderSummary();
+  };
   const dd=$('#sort-dd'), ddList=dd.querySelector('.dd-list');
   dd.querySelector('.dd-btn').onclick=()=>{const hid=ddList.classList.toggle('hidden');dd.classList.toggle('open',!hid);};
   ddList.onclick=e=>{const o=e.target.closest('.dd-opt');if(!o)return;SORT=o.dataset.v;try{localStorage.setItem('pcSort',SORT);}catch(err){}renderSummary();};
@@ -690,7 +699,7 @@ function renderEditor(p){
   const tv=vurl(p,T);
   let h=`<div class="row tgt"><span class="nm">★ ${esc(lname(T))}</span><small>целевой${tv?` · <a href="${esc(tv)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</small></div>`;
   vis.forEach(id=>{
-    const r=rel(p,id), conf=isConf(p,id), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
+    const r=rel(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
     const vu=vurl(p,id), ttl=esc(lname(id))+esc(pgs(progOf(p,id)));
     const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео прохождения">${ttl} ▶</a>`:`<span class="nm" title="видео нет">${ttl}</span>`;
     const info=e?`${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}`:'как в листе';
@@ -708,7 +717,7 @@ function renderEditor(p){
       else h+=pairPanel(p.id,id,T,lname,OPEN.pre);
     }
   });
-  const allOk=vis.length>0&&vis.every(x=>isConf(p,x));
+  const allOk=vis.length>0&&vis.every(x=>isConf(p,x,true));
   $('#editor').innerHTML=`
     <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
       <button id="btn-note" class="${getNote(p)?'act':''}" title="комментарий об игроке">💬</button>
