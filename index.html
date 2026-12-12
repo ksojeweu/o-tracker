@@ -149,6 +149,11 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .pcard .sub{color:var(--mut);font-size:12px;margin:6px 0 2px}
 .pcard .cm{margin:2px 0;font-size:13px}
 .pnote{border-left:3px solid var(--unk);padding:4px 10px;margin:8px 0 14px;background:var(--unkbg);border-radius:0 8px 8px 0}
+.q{color:var(--mut);font-size:12px;margin:0 0 6px 8px}
+.mut{color:var(--mut);font-size:12px}
+.dim{opacity:.5}
+.ytb{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.ytb h4{margin:0 0 4px;font-size:13px}
 </style></head>
 <body>
 <header>
@@ -570,11 +575,13 @@ function renderEditor(p){
     <p class="hint">Сверху — самый сложный. Перетаскивайте строки мышью. <b>✓</b> — подтвердить мнение. <b>?</b> — уровень неизвестен целиком;
       <b>⇄</b> — «?» между этим и любым другим уровнем; <b>✕</b> — убрать уровень у этого игрока.</p>
     ${PAIRSRC!=null?`<div class="banner">Выберите второй уровень для «?» с ${esc(lname(PAIRSRC))}. Повторное ⇄ на нём или Esc — отмена.</div>`:''}
+    <div id="ytblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
     ${far.length?`<div class="note">«?» между неблизкими уровнями:<br>${far.map(([a,b])=>
       `<span>${esc(lname(a))} ⟷ ${esc(lname(b))}<button data-act="rmpair" data-a="${a}" data-b="${b}">✕</button></span>`).join('')}</div>`:''}
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
       `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
+  fillYt(p,vis);
   $('#btn-ex').onclick=()=>edit(p,o=>{o.excluded=!o.excluded;if(!o.excluded)delete o.excluded;});
   $('#btn-reset').onclick=()=>{PAIRSRC=null;edit(p,o=>{o.order=null;o.unkLevels=[];o.unkPairs=[];o.removedLevels=[];o.conf=[];});};
   $('#btn-all').onclick=()=>edit(p,o=>{o.conf=allOk?[]:others;});
@@ -642,21 +649,76 @@ function togglePair(o,a,b){
 
 
 /* ---------- вкладка «Игроки»: все мнения одного игрока по всем целям (только просмотр, править - во вкладке «Мнения») ---------- */
-let PLSEL=null, plQ='', PLINFO={}, CAT=null, CATSRC=null, plRun=0;
+let PLSEL=null, plQ='', PLINFO={}, CAT=null, CATSRC=null, plRun=0, YT=null;
 const meaningful=o=>!!o&&typeof o==='object'&&!!((o.order&&o.order.length)||(o.unkLevels||[]).length||(o.unkPairs||[]).length||(o.removedLevels||[]).length||o.excluded||(o.conf||[]).length||(o.comments&&Object.keys(o.comments).length));
-function playerOpinions(){   // id игрока -> {pid, targets: [[id цели, его мнения]], note}
-  const m=new Map(), get=pid=>{if(!m.has(pid))m.set(pid,{pid,targets:[],note:''});return m.get(pid);};
+// мнения из описаний YouTube (файл yt_opinions.json из приватного репозитория): игрок -> список мнений
+async function ensureYt(force){
+  if(YT&&!force) return YT;
+  const r=await api('/api/ytops'+(force?'?force=1':'')), by=new Map();
+  for(const row of r.rows||[]) if(row.player_id!=null){const k=String(row.player_id); if(!by.has(k)) by.set(k,[]); by.get(k).push(row);}
+  const res={by,note:r.error||r.note||'',n:(r.rows||[]).length};
+  if(res.n) YT=res;   // пустой результат не запоминаем: при следующем открытии попробуем снова
+  return res;
+}
+async function ensureCat(){
+  if(CAT&&CATSRC===POS_SRC) return;
+  const r=await api('/api/catalog?src='+POS_SRC);
+  if(r.error) throw new Error(r.error);
+  CAT=r.levels; CATSRC=POS_SRC;
+}
+function manualEntries(pid){   // правки игрока вручную по всем целям
+  const out=[];
+  for(const [T,pm] of Object.entries(OPS)){
+    if(T==='players'||T==='players_t'||!pm||typeof pm!=='object') continue;
+    if(meaningful(pm[pid])) out.push([+T,pm[pid]]);
+  }
+  return out;
+}
+// Ручное мнение важнее автоматического из YouTube. Что игрок сказал вручную про пару уровней:
+// 'a' - первый сложнее второго, 'b' - наоборот, '?' - не сравниваются, null - про эту пару вручную ничего нет
+// (порядок «как в листе» вручную не считается: учитываем только то, что человек поменял)
+function manualPair(entries,a,b){
+  let best=null, bt=-1;
+  for(const [,o] of entries){
+    const t=o._t||0; let v=null;
+    if((o.unkPairs||[]).some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))) v='?';
+    else if(o.order){
+      const ia=o.order.indexOf(a), ib=o.order.indexOf(b), pa=catPos(a), pb=catPos(b);
+      if(ia>=0&&ib>=0&&pa<1e9&&pb<1e9&&pa!==pb&&(ia<ib)!==(pa<pb)) v=ia<ib?'a':'b';
+    }
+    if(v&&t>=bt){best=v;bt=t;}
+  }
+  return best;
+}
+// как показать мнение из YouTube рядом с ручными: перекрытое ручным бледнеет
+function ytStatus(r,entries){
+  const mv=manualPair(entries,r.level_id,r.other_id);
+  if(!mv) return {dim:false,tag:''};
+  if(r.verdict!=='?'&&mv==='a') return {dim:false,tag:' · совпадает с ручным мнением'};
+  return {dim:true,tag:mv==='?'?' · перекрыто: вручную «не сравниваются»':' · перекрыто ручным мнением'};
+}
+function playerOpinions(yt){   // id игрока -> {pid, targets: [[id цели, его мнения]], note, yt: [мнения из YouTube]}
+  const m=new Map(), get=pid=>{if(!m.has(pid))m.set(pid,{pid,targets:[],note:'',yt:[]});return m.get(pid);};
   for(const [T,pm] of Object.entries(OPS)){
     if(T==='players'||T==='players_t'||!pm||typeof pm!=='object') continue;
     for(const [pid,o] of Object.entries(pm)) if(meaningful(o)) get(pid).targets.push([+T,o]);
   }
   for(const [pid,text] of Object.entries(OPS.players||{})) if(text) get(pid).note=text;
+  for(const [pid,rows] of yt.by) get(pid).yt=rows;
   return m;
 }
 const catLv=id=>{const c=CAT&&CAT[id]; return c?`<b>${c[1]!=null?'#'+c[1]+' ':''}${esc(c[0])}</b>`:`уровень ${esc(id)}`;};
 const catPos=id=>{const c=CAT&&CAT[id]; return c&&c[1]!=null?c[1]:1e9;};
+const ytText=(r,tag)=>{const v=safeUrl(r.video);return `<span class="mut">· ${esc(r.date)} · ${esc(r.source)}${esc(tag||'')}${v?` · <a href="${esc(v)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</span>`;};
+function ytCards(rows,entries){
+  if(!rows.length) return '';
+  const sorted=[...rows].sort((a,b)=>catPos(a.level_id)-catPos(b.level_id)||catPos(a.other_id)-catPos(b.other_id)||(a.date<b.date?1:-1));
+  const st=sorted.map(r=>ytStatus(r,entries)), over=st.filter(s=>s.dim).length;
+  return `<div class="pcard"><h4>Из описаний YouTube (${rows.length}${over?`, из них перекрыто ручными мнениями: ${over}`:''})</h4>${sorted.map((r,i)=>
+    `<div class="${st[i].dim?'dim':''}"><div class="cm">${catLv(r.level_id)} ${r.verdict==='?'?'сравнивает с':'сложнее'} ${catLv(r.other_id)} ${ytText(r,st[i].tag)}</div><div class="q">${esc(r.text)}</div></div>`).join('')}</div>`;
+}
 function playerCards(e){
-  if(!e.targets.length) return '<p class="hint">Правок мнений по уровням нет, только комментарий об игроке.</p>';
+  if(!e.targets.length) return e.note?'<p class="hint">Правок мнений по уровням нет, только комментарий об игроке.</p>':'';
   return [...e.targets].sort((a,b)=>catPos(a[0])-catPos(b[0])).map(([T,o])=>{
     const conf=o.conf||[], p=[];
     if(o.excluded) p.push('<div class="cm">Игрок вычеркнут из этой цели.</div>');
@@ -674,39 +736,48 @@ async function renderPlayers(){
   const box=$('#tab-pl'), run=++plRun;
   try{
     if(OPSV===null) await fetchOps();
-    if(!CAT||CATSRC!==POS_SRC){
-      const r=await api('/api/catalog?src='+POS_SRC);
-      if(r.error){box.innerHTML=`<p class="hint">${esc(r.error)}</p>`;return;}
-      CAT=r.levels; CATSRC=POS_SRC;
-    }
-    const all=playerOpinions(), need=[...all.keys()].filter(id=>!(id in PLINFO));
-    if(need.length){
-      const r=await api('/api/players?ids='+need.join(','));
-      Object.assign(PLINFO,r.players||{});
-      need.forEach(id=>{if(!(id in PLINFO))PLINFO[id]={name:'игрок '+id,pc:[],gl:null};});
-    }
-    if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
-    const q=plQ.toLowerCase();
+    await ensureCat();
+    const yt=await ensureYt(), all=playerOpinions(yt);
+    const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
+    const need=[...all.values()].filter(e=>!e.yt.length&&!(e.pid in PLINFO)).map(e=>e.pid);   // ники игроков только с YouTube-мнениями берём из самих мнений
+    if(need.length) fromApi(await api('/api/players?ids='+need.join(',')));
+    for(const e of all.values()) if(!(e.pid in PLINFO)) PLINFO[e.pid]=e.yt.length?{name:e.yt[0].player,pc:[],gl:null,full:false}:{name:'игрок '+e.pid,pc:[],gl:null,full:true};
     const sorted=[...all.values()].sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
     if(PLSEL==null||!all.has(PLSEL)) PLSEL=sorted.length?sorted[0].pid:null;
+    if(PLSEL!=null&&!PLINFO[PLSEL].full) fromApi(await api('/api/players?ids='+PLSEL));   // для ссылок на профили
+    if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
+    const q=plQ.toLowerCase();
     const list=sorted.filter(e=>PLINFO[e.pid].name.toLowerCase().includes(q)).map(e=>
-      `<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.targets.length?e.targets.length+' ц.':''}</small></div>`).join('');
+      `<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.targets.length?e.targets.length+' ц. ':''}${e.yt.length?'▶'+e.yt.length:''}</small></div>`).join('');
     const cur=PLSEL!=null?all.get(PLSEL):null;
-    let detail='<p class="hint">Пока нет сохранённых мнений. Они появляются, когда вы правите порядок уровней во вкладке «Мнения».</p>';
+    let detail='<p class="hint">Пока нет мнений. Они появляются, когда вы правите порядок уровней во вкладке «Мнения», а также из описаний видео на YouTube.</p>';
     if(cur){
       const info=PLINFO[cur.pid];
       const links=[info.gl!=null?`<a href="https://demonlist.org/profile/${encodeURIComponent(info.gl)}" target="_blank" rel="noopener noreferrer">Global Demonlist</a>`:'',
         ...(info.pc||[]).map(id=>`<a href="https://pointercrate.com/demonlist/statsviewer?player=${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">Pointercrate${(info.pc||[]).length>1?' #'+id:''}</a>`)].filter(Boolean).join(' · ');
-      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}целей с мнениями: ${cur.targets.length}</div>`
-        +(cur.note?`<div class="pnote">${esc(cur.note)}</div>`:'')+playerCards(cur);
+      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}целей с мнениями: ${cur.targets.length}${cur.yt.length?' · из YouTube: '+cur.yt.length:''}</div>`
+        +(cur.note?`<div class="pnote">${esc(cur.note)}</div>`:'')+playerCards(cur)+ytCards(cur.yt,cur.targets);
     }
+    const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, pos=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
-    box.innerHTML=`<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
+    box.innerHTML=`${ytHint}<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
     $('#plsearch').oninput=e=>{plQ=e.target.value;renderPlayers();};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(pos,pos);}
     $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;renderPlayers();}};
+    if($('#ytretry')) $('#ytretry').onclick=async()=>{YT=null;await ensureYt(true);renderPlayers();};
   }catch(err){box.innerHTML=`<p class="hint">${esc(err.message||err)}</p>`;}
+}
+// во вкладке «Мнения»: что игрок сам написал в описаниях видео про уровни из его списка
+async function fillYt(p,vis){
+  const box=$('#ytblock'); if(!box) return;
+  let yt; try{await ensureCat(); yt=await ensureYt();}catch(e){return;}
+  const rows=(yt.by.get(String(p.id))||[]).filter(r=>vis.includes(r.level_id)&&vis.includes(r.other_id));
+  const el=$('#ytblock'); if(!el||!rows.length) return;   // пока ждали, редактор могли перерисовать
+  rows.sort((a,b)=>pos(a.level_id)-pos(b.level_id)||pos(a.other_id)-pos(b.other_id));
+  const entries=manualEntries(String(p.id)), st=rows.map(r=>ytStatus(r,entries)), over=st.filter(s=>s.dim).length;
+  el.innerHTML=`<div class="ytb"><h4>Из описаний YouTube (${rows.length}${over?`, перекрыто ручными: ${over}`:''}). Ручные правки важнее.</h4>${rows.map((r,i)=>
+    `<div class="${st[i].dim?'dim':''}"><div class="cm">${esc(lname(r.level_id))} ${r.verdict==='?'?'сравнивает с':'сложнее'} ${esc(lname(r.other_id))} ${ytText(r,st[i].tag)}</div><div class="q">${esc(r.text)}</div></div>`).join('')}</div>`;
 }
 /* ---------- общее ---------- */
 function renderAll(){renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
