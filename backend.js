@@ -408,9 +408,10 @@
     return (ytMemo = { rows: Array.isArray(rows) ? rows : [] });
   }
 
-  async function doSync() {
+  // Синхронизация одного файла в репозитории: читаем, сливаем с локальным, пишем обратно (если что-то изменилось)
+  async function syncFile(spec) {
     const cfg = syncCfg();
-    const repo = cfg.repo, path = cfg.path || OPS_PATH, branch = cfg.branch || '';
+    const repo = cfg.repo, path = spec.path, branch = cfg.branch || '';
     const url = `/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
     for (let attempt = 0; attempt < 4; attempt++) {
       let r = await gh('GET', url, branch ? { ref: branch } : null);
@@ -418,11 +419,17 @@
       if (r.status === 200) {
         const j = await r.json();
         if (Array.isArray(j) || !('content' in j)) throw new Error('GitHub: по этому пути лежит не файл');
-        if (!j.content && j.size) throw new Error('GitHub: файл слишком большой для API (больше 1 МБ)');
         sha = j.sha;
-        try { remote = JSON.parse(fromB64(j.content) || '{}'); }
-        catch (e) { throw new Error('GitHub: файл в репозитории - не корректный JSON'); }
-        if (!isObj(remote)) throw new Error('GitHub: файл в репозитории имеет неожиданный формат');
+        let text = '{}';
+        if (j.content) text = fromB64(j.content) || '{}';
+        else if (j.size) {   // файл больше 1 МБ: API отдаёт его только «сырым»
+          const rr = await gh('GET', url, branch ? { ref: branch } : null, null, 'application/vnd.github.raw+json');
+          if (!rr.ok) throw new Error(await ghError(rr, 'чтение большого файла'));
+          text = await rr.text();
+        }
+        try { remote = JSON.parse(text); }
+        catch (e) { throw new Error('GitHub: файл ' + path + ' - не корректный JSON'); }
+        if (!isObj(remote)) throw new Error('GitHub: файл ' + path + ' имеет неожиданный формат');
       } else if (r.status === 404) {
         const rr = await gh('GET', `/repos/${repo}`);
         if (rr.status !== 200) throw new Error(await ghError(rr, 'репозиторий'));
@@ -436,14 +443,14 @@
       }
 
       const who = await whoAmI();
-      const remoteN = mergeOps(remote, {});
-      const local = mergeOps(localOps(), {});
-      const merged = mergeOps(local, remoteN);
-      if (!deepEq(merged, local)) { save('pcOpinions2', merged); SYNC.version++; }
+      const remoteN = spec.merge(remote, {});
+      const local = spec.merge(spec.get(), {});
+      const merged = spec.merge(local, remoteN);
+      if (!deepEq(merged, local)) { spec.set(merged); SYNC.version++; }
       if (deepEq(merged, remoteN) || !Object.keys(merged).some(k => truthy(merged[k]))) return;
       const body = {
-        message: 'opinions: ' + (who || 'pc-overlap-site'),
-        content: toB64(JSON.stringify(sortKeys(merged), null, 1)),
+        message: spec.msg + ': ' + (who || 'pc-overlap-site'),
+        content: toB64(JSON.stringify(sortKeys(merged), null, spec.pretty ? 1 : 0)),
       };
       if (sha) body.sha = sha;
       if (branch) body.branch = branch;
@@ -455,6 +462,28 @@
     throw new Error('GitHub: не удалось записать - файл всё время менялся, попробуйте ещё раз');
   }
 
+  // ------------------------------------------------------------ события-мнения (база мнений с датами и историей)
+  // Каждое мнение - отдельное событие {id, p: игрок, k: gt|q|cm|rm|ex, a, b, c, d: дата мнения, s: m|y, v, x, ok, off, t, _t}.
+  // События не удаляются: «отозванное» помечается off, поэтому видна вся история. Сливаются по id, побеждает больший _t.
+  const EV_PATH = 'pc_opinion_log.json';
+  const localEvents = () => load('pcEvents', {});
+  function mergeEvents(a, b) {
+    a = isObj(a) ? a : {}; b = isObj(b) ? b : {};
+    const out = { ...a };
+    for (const [id, e] of Object.entries(b)) {
+      if (!isObj(e)) continue;
+      const x = out[id];
+      if (!isObj(x) || (e._t || 0) > (x._t || 0)) out[id] = e;
+    }
+    return out;
+  }
+  const OPS_SPEC = { path: OPS_PATH, merge: (a, b) => mergeOps(a, b), get: () => localOps(), set: v => save('pcOpinions2', v), msg: 'opinions', pretty: true };
+  const EV_SPEC = { path: EV_PATH, merge: (a, b) => mergeEvents(a, b), get: () => localEvents(), set: v => save('pcEvents', v), msg: 'opinion log', pretty: false };
+  async function doSync() {
+    await syncFile(OPS_SPEC);
+    await opsToEvents(true);   // мнения, пришедшие со старым форматом (по целям), переводим в события
+    await syncFile(EV_SPEC);
+  }
 
   // ------------------------------------------------------------ перенос мнений со старых ID на новые
   // Раньше уровни хранились под id демона Pointercrate (или -id уровня Global), игроки - под наименьшим id на Pointercrate
@@ -546,6 +575,66 @@
     return migP;
   }
 
+
+  // ------------------------------------------------------------ перевод мнений «по целям» в события
+  // Старая модель: для каждой цели - порядок уровней игрока, «?», галочки, комментарии. Теперь каждое такое мнение - событие.
+  // Id событий детерминированные: если несколько человек переводят одни и те же данные, получается одно и то же.
+  async function opsToEvents(afterSync) {
+    const cfg = syncCfg();
+    const flag = afterSync && syncReady() ? 'pcMig3r:' + (cfg.repo || '') : 'pcMig3';
+    if (load(flag, false)) return;
+    const lv = await getData('levels.json');   // если данных ещё нет - позже попробуем снова
+    const posOf = {};
+    for (const l of Object.values(lv)) posOf[l.id] = l.pc ? l.pc.position : (l.gl && l.gl.placement != null ? l.gl.placement : 1e9);
+    const day = ms => new Date(ms || 0).toISOString().slice(0, 10);
+    const evs = {};
+    const put = e => { const x = evs[e.id]; if (!x || e._t >= x._t) evs[e.id] = e; };
+    const ops = localOps();
+    for (const [T, pm] of Object.entries(ops)) {
+      if (T === 'players' || T === 'players_t' || !isObj(pm)) continue;
+      const t = Number(T), posT = posOf[t] ?? 1e9;
+      for (const [pid, o] of Object.entries(pm)) {
+        if (!isObj(o)) continue;
+        const p = Number(pid), ms = o._t || 0, d = day(ms);
+        const mk = (id, k, a, b, extra) => put({ id, p, k, a, ...(b != null ? { b } : {}), d, s: 'm', t: ms, _t: ms, ...extra });
+        const conf = new Set(o.conf || []), ord = Array.isArray(o.order) ? o.order : null;
+        const unkL = new Set(o.unkLevels || []);
+        const pairQ = new Set((o.unkPairs || []).map(([x, y]) => (x < y ? x + ':' + y : y + ':' + x)));
+        const iT = ord ? ord.indexOf(t) : -1;
+        const cand = new Set([...conf, ...(ord || [])]);
+        cand.delete(t);
+        for (const l of cand) {
+          const k = l < t ? l + ':' + t : t + ':' + l;
+          const isQ = unkL.has(l) || unkL.has(t) || pairQ.has(k);
+          if (isQ) { mk(`m:${p}:${t}:q:${l}`, 'q', t, l, { ok: conf.has(l) }); continue; }
+          const rel = ord && iT >= 0 && ord.indexOf(l) >= 0 ? (ord.indexOf(l) < iT ? 'up' : 'down') : ((posOf[l] ?? 1e9) < posT ? 'up' : 'down');
+          const def = (posOf[l] ?? 1e9) < posT ? 'up' : 'down';
+          if (!conf.has(l) && rel === def) continue;   // как в листе и не подтверждено - мнением не считаем
+          mk(`m:${p}:${t}:gt:${l}`, 'gt', rel === 'up' ? l : t, rel === 'up' ? t : l, { ok: conf.has(l) });
+        }
+        for (const l of unkL) if (l !== t && !cand.has(l)) mk(`m:${p}:${t}:q:${l}`, 'q', t, l, { ok: false });
+        for (const [x, y] of (o.unkPairs || [])) if (x !== t && y !== t) mk(`m:${p}:${t}:q:${x}:${y}`, 'q', x, y, { ok: false });
+        for (const l of (o.removedLevels || [])) mk(`rm:${p}:${l}`, 'rm', l, null, {});
+        if (o.excluded) mk(`ex:${p}:${t}`, 'ex', t, null, {});
+        for (const [l, text] of Object.entries(o.comments || {})) if (String(text).trim()) mk(`cm:${p}:${l}`, 'cm', Number(l), null, { c: String(text) });
+      }
+    }
+    if (Object.keys(evs).length) { save('pcEvents', mergeEvents(localEvents(), evs)); SYNC.version++; }
+    save(flag, true);
+  }
+  let evMigP = null;
+  function ensureEvents() {
+    if (load('pcMig3', false)) return Promise.resolve();
+    if (!evMigP) evMigP = ensureMigrated().then(() => opsToEvents(false)).catch(() => {}).finally(() => { evMigP = null; });
+    return evMigP;
+  }
+
+  // файлы игроков: data/pl/<id % 64>.json -> {id игрока: [[id уровня, процент, видео], ...]}
+  async function playerLevels(id) {
+    const bucket = await getData(`pl/${Math.abs(id) % 64}.json`, { missingOk: true });
+    return (bucket && bucket[id]) || [];
+  }
+
   let syncChain = Promise.resolve();
   function runSync() {
     if (!syncReady()) return Promise.resolve('GitHub не настроен');
@@ -600,6 +689,16 @@
           } catch (e) { return { error: e.message }; }
         case '/api/ytops':     // мнения из описаний YouTube: {rows, note}
           try { return await loadYt(q.get('force') === '1'); } catch (e) { return { rows: [], error: e.message }; }
+        case '/api/events': await ensureEvents(); return { events: localEvents() };
+        case '/api/player':   // все уровни игрока: [[id уровня, процент, видео], ...]
+          try { return { levels: await playerLevels(Number(q.get('id'))) }; } catch (e) { return { error: e.message }; }
+        case '/api/playersearch':   // поиск игрока по нику
+          try {
+            const idx = await playersById(), s = (q.get('q') || '').trim().toLowerCase(), out = [];
+            if (s) for (const [id, v] of idx) { const n = v.name.toLowerCase(); if (n.includes(s)) out.push({ id, name: v.name, st: n.startsWith(s) ? 0 : 1 }); }
+            out.sort((x, y) => x.st - y.st || x.name.localeCompare(y.name));
+            return { players: out.slice(0, 60).map(({ id, name }) => ({ id, name })) };
+          } catch (e) { return { error: e.message, players: [] }; }
         case '/api/opinions': await ensureMigrated(); return localOps();
         case '/api/yt': return { set: true };   // даты видео уже посчитаны в data/, ключ в браузере не нужен
         case '/api/sync': return syncPublic();
@@ -627,6 +726,12 @@
         schedulePush();
         return { ok: true };
       }
+      case '/api/events': {   // body.events: {id: событие}; сливаем по _t, чужие правки не затираем
+        await ensureEvents();
+        save('pcEvents', mergeEvents(localEvents(), body.events || {}));
+        schedulePush();
+        return { ok: true };
+      }
       case '/api/yt': return { set: true };
       case '/api/sync/config': {
         const cfg = syncCfg();
@@ -651,5 +756,5 @@
   }
 
   window.api = api;
-  window.__pc = { mergeOps, STATE, api };   // для проверки в тестах
+  window.__pc = { mergeOps, mergeEvents, STATE, api };   // для проверки в тестах
 })();
