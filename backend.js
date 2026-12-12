@@ -369,13 +369,13 @@
   };
   const localOps = () => load('pcOpinions2', {});
 
-  async function gh(method, url, params, json) {
+  async function gh(method, url, params, json, accept) {
     const q = params ? '?' + new URLSearchParams(params) : '';
     const init = {
       method,
       headers: {
         Authorization: 'Bearer ' + syncCfg().token,
-        Accept: 'application/vnd.github+json',
+        Accept: accept || 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
     };
@@ -392,6 +392,20 @@
       404: 'репозиторий или ветка не найдены, либо у токена нет к ним доступа.',
     };
     return `GitHub, ${what}: HTTP ${r.status} ${msg}. ${hints[r.status] || ''}`.trim();
+  }
+
+  // Мнения, найденные скриптом yt_opinions.py в описаниях видео: файл yt_opinions.json лежит в том же приватном репозитории,
+  // что и файл мнений, поэтому читаем его тем же токеном (raw - чтобы работал и файл больше 1 МБ)
+  let ytMemo = null;
+  async function loadYt(force) {
+    if (ytMemo && !force) return ytMemo;
+    if (!syncReady()) return { rows: [], note: 'Подключите GitHub (кнопка вверху): мнения из YouTube лежат в приватном репозитории.' };
+    const cfg = syncCfg();
+    const r = await gh('GET', `/repos/${cfg.repo}/contents/yt_opinions.json`, cfg.branch ? { ref: cfg.branch } : null, null, 'application/vnd.github.raw+json');
+    if (r.status === 404) return { rows: [], note: 'В репозитории с мнениями нет файла yt_opinions.json. Запустите workflow «YouTube opinions» в репозитории со скриптом.' };
+    if (!r.ok) throw new Error(await ghError(r, 'чтение yt_opinions.json'));
+    const rows = await r.json();
+    return (ytMemo = { rows: Array.isArray(rows) ? rows : [] });
   }
 
   async function doSync() {
@@ -584,6 +598,8 @@
             for (const s of (q.get('ids') || '').split(',')) { const id = Number(s); if (s && idx.has(id)) out[id] = idx.get(id); }
             return { players: out };
           } catch (e) { return { error: e.message }; }
+        case '/api/ytops':     // мнения из описаний YouTube: {rows, note}
+          try { return await loadYt(q.get('force') === '1'); } catch (e) { return { rows: [], error: e.message }; }
         case '/api/opinions': await ensureMigrated(); return localOps();
         case '/api/yt': return { set: true };   // даты видео уже посчитаны в data/, ключ в браузере не нужен
         case '/api/sync': return syncPublic();
@@ -622,6 +638,7 @@
         cfg.repo = repo;
         cfg.path = OPS_PATH; cfg.branch = ''; cfg.auto = true;
         if (String(body.token || '').trim()) { cfg.token = String(body.token).trim(); SYNC.who = ''; }
+        ytMemo = null;
         save('pcSync', cfg);
         return syncPublic();
       }
