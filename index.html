@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>o-tracker</title>
+<title>Pointercrate overlap</title>
 <style>
 :root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--card:#f4f4f6;--line:#dcdce0;--acc:#4f46e5;
 --up:#c2410c;--upbg:#ffedd5;--down:#1d4ed8;--downbg:#dbeafe;--unk:#52525b;--unkbg:#e4e4e7;--tgt:#fef3c7}
@@ -142,6 +142,13 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #pop .hl:hover{color:var(--acc);text-decoration:underline}
 .row.flash{animation:flash 1.8s}
 @keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 3px transparent}}
+.pcard{background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px}
+.pcard h4{margin:0 0 6px;font-size:14px}
+.pcard ol{margin:4px 0 8px;padding-left:22px}
+.pcard li.tg{color:var(--acc);font-weight:600}
+.pcard .sub{color:var(--mut);font-size:12px;margin:6px 0 2px}
+.pcard .cm{margin:2px 0;font-size:13px}
+.pnote{border-left:3px solid var(--unk);padding:4px 10px;margin:8px 0 14px;background:var(--unkbg);border-radius:0 8px 8px 0}
 </style></head>
 <body>
 <header>
@@ -164,10 +171,12 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 <nav>
   <button id="t-sum" class="on">Итоги</button>
   <button id="t-op">Мнения</button>
+  <button id="t-pl">Игроки</button>
 </nav>
 <main>
   <section id="tab-sum"><p class="hint">Загрузите данные, чтобы увидеть результат.</p></section>
   <section id="tab-op" class="hidden"></section>
+  <section id="tab-pl" class="hidden"></section>
 </main>
 <div id="pop" class="hidden"></div>
 <div id="lvlpick" class="hidden"><input id="lvlq" type="search" placeholder="название или номер" autocomplete="off">
@@ -175,9 +184,17 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 <div id="pfmenu" class="hidden"></div>
 <div id="sync-modal" class="modal hidden"><div class="box">
   <h3>Синхронизация мнений через GitHub</h3>
+  <p class="hint">Мнения хранятся в файле в репозитории — <b>обязательно приватном и отдельном от сайта</b>: сам сайт открыт всем, у кого есть ссылка. Без синхронизации мнения живут только в этом браузере. Все, у кого есть доступ к репозиторию и свой токен, работают с одними данными: правки сливаются по игрокам, побеждает более свежая.</p>
   <label>Репозиторий (владелец/имя)<input id="s-repo" type="text" placeholder="user/pc-opinions" autocomplete="off"></label>
   <label>Токен GitHub <span id="s-tokhint"></span><span id="s-token-slot"></span></label>
   <div id="s-who" class="hint"></div>
+  <details><summary>Как получить токен и дать доступ другим</summary><ol>
+    <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+    <li>Repository access: Only select repositories → ваш репозиторий. Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+    <li>Другим участникам: в репозитории Settings → Collaborators → Add people. Каждый создаёт свой токен и вводит его у себя. Токен хранится только в его браузере (localStorage) и уходит только на api.github.com.</li>
+    <li>Подпись правок ставится сама: если у каждого свой аккаунт GitHub — это его логин. Если раздаёте несколько токенов со своего аккаунта, положите в репозиторий файл <b>pc_tokens.json</b> вида <code>{"sha256-хеш-токена": "Имя"}</code> — тогда подпись берётся оттуда (хеш: <code>python -c "import hashlib;print(hashlib.sha256(b'ТОКЕН').hexdigest())"</code>).</li>
+    <li>Если fine-grained токен не видит чужой личный репозиторий, возьмите classic-токен со scope <b>repo</b> или переместите репозиторий в организацию.</li>
+  </ol></details>
   <div id="s-msg" class="hint"></div>
   <div class="toolbar"><button class="pri" id="s-run">Сохранить и синхронизировать</button><button id="s-close">Закрыть</button></div>
 </div></div>
@@ -623,8 +640,76 @@ function togglePair(o,a,b){
   o.unkPairs=cur.some(([x,y])=>pairKey(x,y)===k)?cur.filter(([x,y])=>pairKey(x,y)!==k):[...cur,[a,b]];
 }
 
+
+/* ---------- вкладка «Игроки»: все мнения одного игрока по всем целям (только просмотр, править - во вкладке «Мнения») ---------- */
+let PLSEL=null, plQ='', PLINFO={}, CAT=null, CATSRC=null, plRun=0;
+const meaningful=o=>!!o&&typeof o==='object'&&!!((o.order&&o.order.length)||(o.unkLevels||[]).length||(o.unkPairs||[]).length||(o.removedLevels||[]).length||o.excluded||(o.conf||[]).length||(o.comments&&Object.keys(o.comments).length));
+function playerOpinions(){   // id игрока -> {pid, targets: [[id цели, его мнения]], note}
+  const m=new Map(), get=pid=>{if(!m.has(pid))m.set(pid,{pid,targets:[],note:''});return m.get(pid);};
+  for(const [T,pm] of Object.entries(OPS)){
+    if(T==='players'||T==='players_t'||!pm||typeof pm!=='object') continue;
+    for(const [pid,o] of Object.entries(pm)) if(meaningful(o)) get(pid).targets.push([+T,o]);
+  }
+  for(const [pid,text] of Object.entries(OPS.players||{})) if(text) get(pid).note=text;
+  return m;
+}
+const catLv=id=>{const c=CAT&&CAT[id]; return c?`<b>${c[1]!=null?'#'+c[1]+' ':''}${esc(c[0])}</b>`:`уровень ${esc(id)}`;};
+const catPos=id=>{const c=CAT&&CAT[id]; return c&&c[1]!=null?c[1]:1e9;};
+function playerCards(e){
+  if(!e.targets.length) return '<p class="hint">Правок мнений по уровням нет, только комментарий об игроке.</p>';
+  return [...e.targets].sort((a,b)=>catPos(a[0])-catPos(b[0])).map(([T,o])=>{
+    const conf=o.conf||[], p=[];
+    if(o.excluded) p.push('<div class="cm">Игрок вычеркнут из этой цели.</div>');
+    if(o.order&&o.order.length) p.push(`<div class="sub">Порядок сложности по мнению игрока (сверху самый сложный):</div><ol>${o.order.map(x=>`<li${x===T?' class="tg"':''}>${catLv(x)}${x===T?' ← цель':''}${conf.includes(x)?' ✓':''}</li>`).join('')}</ol>`);
+    else if(conf.length) p.push(`<div class="sub">Подтверждено галочкой:</div><div class="cm">${conf.map(catLv).join(', ')}</div>`);
+    if((o.unkLevels||[]).length) p.push(`<div class="sub">Не знает, как сравнить с целью:</div><div class="cm">${o.unkLevels.map(catLv).join(', ')}</div>`);
+    if((o.unkPairs||[]).length) p.push(`<div class="sub">Пары, которые не сравнивает:</div>${o.unkPairs.map(([a,b])=>`<div class="cm">${catLv(a)} ↔ ${catLv(b)}</div>`).join('')}`);
+    if((o.removedLevels||[]).length) p.push(`<div class="sub">Рекорды убраны (не засчитываются):</div><div class="cm">${o.removedLevels.map(catLv).join(', ')}</div>`);
+    const cm=Object.entries(o.comments||{});
+    if(cm.length) p.push(`<div class="sub">Комментарии:</div>${cm.map(([l,t])=>`<div class="cm">${catLv(l)}: ${esc(t)}</div>`).join('')}`);
+    return `<div class="pcard"><h4>Цель: ${catLv(T)}</h4>${p.join('')}</div>`;
+  }).join('');
+}
+async function renderPlayers(){
+  const box=$('#tab-pl'), run=++plRun;
+  try{
+    if(OPSV===null) await fetchOps();
+    if(!CAT||CATSRC!==POS_SRC){
+      const r=await api('/api/catalog?src='+POS_SRC);
+      if(r.error){box.innerHTML=`<p class="hint">${esc(r.error)}</p>`;return;}
+      CAT=r.levels; CATSRC=POS_SRC;
+    }
+    const all=playerOpinions(), need=[...all.keys()].filter(id=>!(id in PLINFO));
+    if(need.length){
+      const r=await api('/api/players?ids='+need.join(','));
+      Object.assign(PLINFO,r.players||{});
+      need.forEach(id=>{if(!(id in PLINFO))PLINFO[id]={name:'игрок '+id,pc:[],gl:null};});
+    }
+    if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
+    const q=plQ.toLowerCase();
+    const sorted=[...all.values()].sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
+    if(PLSEL==null||!all.has(PLSEL)) PLSEL=sorted.length?sorted[0].pid:null;
+    const list=sorted.filter(e=>PLINFO[e.pid].name.toLowerCase().includes(q)).map(e=>
+      `<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.targets.length?e.targets.length+' ц.':''}</small></div>`).join('');
+    const cur=PLSEL!=null?all.get(PLSEL):null;
+    let detail='<p class="hint">Пока нет сохранённых мнений. Они появляются, когда вы правите порядок уровней во вкладке «Мнения».</p>';
+    if(cur){
+      const info=PLINFO[cur.pid];
+      const links=[info.gl!=null?`<a href="https://demonlist.org/profile/${encodeURIComponent(info.gl)}" target="_blank" rel="noopener noreferrer">Global Demonlist</a>`:'',
+        ...(info.pc||[]).map(id=>`<a href="https://pointercrate.com/demonlist/statsviewer?player=${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">Pointercrate${(info.pc||[]).length>1?' #'+id:''}</a>`)].filter(Boolean).join(' · ');
+      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}целей с мнениями: ${cur.targets.length}</div>`
+        +(cur.note?`<div class="pnote">${esc(cur.note)}</div>`:'')+playerCards(cur);
+    }
+    const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, pos=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
+    box.innerHTML=`<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
+    $('#pllist').scrollTop=listScroll;
+    $('#plsearch').oninput=e=>{plQ=e.target.value;renderPlayers();};
+    if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(pos,pos);}
+    $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;renderPlayers();}};
+  }catch(err){box.innerHTML=`<p class="hint">${esc(err.message||err)}</p>`;}
+}
 /* ---------- общее ---------- */
-function renderAll(){renderSummary();renderOpinions();}
+function renderAll(){renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
 /* ---------- кнопки браузера «назад» и «вперёд» ---------- */
 history.scrollRestoration='manual';
 const here=()=>({tab:TAB,sel:SEL,y:window.scrollY});   // «где мы сейчас»
@@ -638,7 +723,7 @@ function go(change){
 window.addEventListener('popstate',e=>{         // нажали «назад» или «вперёд»
   const s=e.state; if(!s||!DATA) return;
   SEL=s.sel; CMT=null; PAIRSRC=null; filterQ='';
-  tab(s.tab); renderOpinions(); renderSummary();
+  tab(s.tab); renderOpinions(); renderSummary(); if(s.tab==='pl') renderPlayers();
   window.scrollTo(0,s.y);
 });
 function tab(name){
@@ -646,12 +731,15 @@ function tab(name){
   TAB=name;
   $('#tab-sum').classList.toggle('hidden',name!=='sum');
   $('#tab-op').classList.toggle('hidden',name!=='op');
+  $('#tab-pl').classList.toggle('hidden',name!=='pl');
   $('#t-sum').classList.toggle('on',name==='sum');
   $('#t-op').classList.toggle('on',name==='op');
+  $('#t-pl').classList.toggle('on',name==='pl');
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PAIRSRC!=null){PAIRSRC=null;renderOpinions();}});
 $('#t-sum').onclick=()=>go(()=>{tab('sum');renderSummary();});
 $('#t-op').onclick=()=>go(()=>{tab('op');renderOpinions();});
+$('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
 
 /* ---------- переключатели источников ---------- */
 let POS_SRC='pc';                 // из какого листа берём позиции: 'pc' или 'gl'
