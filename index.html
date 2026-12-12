@@ -154,6 +154,36 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .dim{opacity:.5}
 .ytb{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px}
 .ytb h4{margin:0 0 4px;font-size:13px}
+.hrow{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.hrow.cur{background:var(--upbg);padding-left:6px;border-radius:6px}
+.hrow.off{opacity:.45;text-decoration:line-through}
+.hrow .hb{float:right}
+.hrow .hb button{font-size:12px;padding:2px 8px}
+.hl2{margin:10px 0 4px;font-weight:600;font-size:13px}
+.pp{border:1px dashed var(--line);border-radius:10px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
+.pp .cmp label{display:block;margin:3px 0}
+.pp .frow{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0}
+.pp input.pc{width:100%;margin:4px 0}
+.okm{color:#2a9d4a;font-weight:700}
+.warn{color:var(--up)}
+.map{width:100%;height:62vh;min-height:360px;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:none;cursor:grab;user-select:none;display:block;margin:8px 0}
+.map .mn rect{fill:var(--bg);stroke:var(--line);stroke-width:1.4;cursor:pointer}
+.map .mn text{fill:var(--fg);font:12.5px system-ui,sans-serif;pointer-events:none}
+.map .mn text.pc{fill:var(--mut);font-size:11px}
+.map .mn.ext rect{stroke-dasharray:4 3}
+.map .mn.rmv{opacity:.4}
+.map .mn.sel rect{stroke:var(--acc);stroke-width:2.6}
+.map .mn.drag{opacity:.85}
+.map .mn:hover rect{stroke:var(--acc)}
+.map .me .ln{fill:none;stroke:var(--mut);stroke-width:1.4}
+.map .me .hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
+.map .me.ok .ln{stroke:#2a9d4a;stroke-width:2.8}
+.map .me.yt .ln{stroke-dasharray:2 4;opacity:.8}
+.map .me.q .ln{stroke-dasharray:6 4}
+.map .me.bad .ln{stroke:var(--up)}
+.map .me.sel .ln{stroke:var(--acc);stroke-width:3.4}
+.map .el{fill:var(--fg);font-size:12px;text-anchor:middle;pointer-events:none}
+.map marker.ok path{fill:#2a9d4a}.map marker.un path,.map marker.yt path{fill:var(--mut)}
 </style></head>
 <body>
 <header>
@@ -290,74 +320,138 @@ document.addEventListener('click',e=>{if(PICK&&e.target!==PICK&&!e.target.closes
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
 
 /* ---------- модель ---------- */
-const OP=()=>(OPS[String(DATA.target.id)]??={});
+// Все мнения - события (см. backend.js): EVS = {id: событие}. Событие: {id, p: игрок, k: gt|q|cm|rm|ex, a, b, c: комментарий,
+// d: дата мнения, s: m (вручную) | y (из YouTube), v: ссылка, x: цитата, ok: подтверждено, off: отозвано, t: создано, _t: изменено}.
+// gt - «a сложнее b», q - «a и b не сравниваются», cm - комментарий к уровню a, rm - рекорд на уровне a убран, ex - игрок вычеркнут из цели a.
+// События не удаляются: отозванное помечается off, поэтому история видна целиком. Мнения из описаний YouTube подмешиваются как «виртуальные».
+let EVS={}, EVV=0, CAT=null, CATSRC=null, YT=null;
+const MODEL=new Map();          // кеш: id игрока -> разобранные мнения (сбрасывается при любой правке)
 const tid=()=>DATA.target.id;
 const lvl=id=>id===tid()?DATA.target:DATA.levels[id];
 const pos=id=>lvl(id).pos;
 const lname=id=>`#${pos(id)} ${lvl(id).name}`;
-const pairKey=(a,b)=>a<b?`${a}:${b}`:`${b}:${a}`;
-
-function baseOrder(p){return [tid(),...p.levels].sort((a,b)=>pos(a)-pos(b));}
-function order(p){
-  const base=baseOrder(p), o=OP()[p.id];
-  if(!o||!o.order) return base;
-  const set=new Set(base), res=[], seen=new Set();
-  for(const x of o.order) if(set.has(x)&&!seen.has(x)){res.push(x);seen.add(x);}
-  for(const id of base){
-    if(seen.has(id)) continue;
-    const i=res.findIndex(x=>pos(x)>pos(id));
-    if(i<0) res.push(id); else res.splice(i,0,id);
-  }
-  return res;
-}
-// 'up' - уровень выше целевого (сложнее по мнению игрока), 'down' - ниже, '?' - неизвестно
-function rel(p,l){
-  const o=OP()[p.id]||{}, T=tid(), ul=o.unkLevels||[];
-  if(isRm(p,l)) return 'x';
-  if(ul.includes(l)||ul.includes(T)) return '?';
-  const pk=pairKey(T,l);
-  if((o.unkPairs||[]).some(([a,b])=>pairKey(a,b)===pk)) return '?';
-  const ord=order(p);
-  return ord.indexOf(l)<ord.indexOf(T)?'up':'down';
-}
-function changed(p){
-  const o=OP()[p.id]; if(!o) return false;
-  const b=baseOrder(p), c=order(p);
-  return c.some((x,i)=>x!==b[i])||(o.unkLevels||[]).length>0||(o.unkPairs||[]).length>0||(o.removedLevels||[]).length>0;
-}
-const getCmt=(p,l)=>(((OP()[p.id]||{}).comments)||{})[l]||'';
-const getNote=p=>(OPS.players||{})[p.id]||'';   // комментарий об игроке, общий для всех целевых
-const isEx=p=>!!(OP()[p.id]||{}).excluded;
-const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:null;
+const pkey=(a,b)=>a<b?`${a}:${b}`:`${b}:${a}`;
+const today=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const getNote=p=>(OPS.players||{})[p.id]||'';   // комментарий об игроке, общий для всех целей
+const safeUrl=u=>/^https?:\/\/[^\s]+$/i.test(u||'')?u:null;
 const vurl=(p,id)=>safeUrl(id===tid()?p.video:(p.videos||{})[id]);
 const progOf=(p,id)=>{const v=(p.progs||{})[id];return v!=null&&v<100?v:null;};   // прогресс, если не 100%
 const pgs=v=>v!=null?` (${v}%)`:'';
-const isConf=(p,l)=>((OP()[p.id]||{}).conf||[]).includes(l);   // мнение подтверждено галочкой?
-const isRm=(p,l)=>((OP()[p.id]||{}).removedLevels||[]).includes(l);
-function edit(p,fn){
-  const all=OP(); const o=all[p.id]??={};
-  fn(o); o._t=Date.now();   // _t - когда правили: по нему сливаются правки разных людей
-  if(o.order){const b=baseOrder(p);if(order(p).every((x,i)=>x===b[i]))o.order=null;}
-  cleanup(p); scheduleSave(); renderAll();
+// позиция уровня для «как в листе»: из данных загрузки или из каталога всех уровней
+const dpos=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return l.pos;const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:1e9;};
+const dname=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return `#${l.pos} ${l.name}`;const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
+
+function ytEvs(pid){   // мнения из описаний видео -> виртуальные события
+  const rows=(YT&&YT.by.get(String(pid)))||[];
+  return rows.map(r=>({id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${r.verdict==='?'?'q':'gt'}`,
+    p:pid,k:r.verdict==='?'?'q':'gt',a:r.level_id,b:r.other_id,d:r.date,s:'y',v:r.video,x:r.text,src:r.source,virtual:true,t:0,_t:0}));
 }
-// если про игрока больше нечего помнить, удаляем его запись из файла
-function cleanup(p){
-  const all=OP(), o=all[p.id]; if(!o) return;
-  if(o.comments&&!Object.keys(o.comments).length) delete o.comments;
-  if(!o.order&&!(o.unkLevels||[]).length&&!(o.unkPairs||[]).length&&!(o.removedLevels||[]).length&&!o.excluded&&!o.comments&&!(o.conf||[]).length) all[p.id]={_t:o._t||Date.now()};   // оставляем пометку об удалении, чтобы старая запись с GitHub не вернулась
+const verdictOf=e=>e.k==='q'?'?':`${e.a}>${e.b}`;
+// какое из двух мнений о паре действует: ручное важнее автоматического из YouTube, дальше - более свежая дата
+const better=(x,y)=>{
+  const mx=x.s==='m'?1:0, my=y.s==='m'?1:0; if(mx!==my) return mx>my;
+  if((x.d||'')!==(y.d||'')) return (x.d||'')>(y.d||'');
+  return (x.t||0)>(y.t||0);
+};
+function model(pid){
+  let m=MODEL.get(pid); if(m) return m;
+  const evs=[], have=new Set();
+  for(const e of Object.values(EVS)) if(e.p===pid){evs.push(e);have.add(e.id);}
+  for(const e of ytEvs(pid)) if(!have.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
+  const pairs=new Map(), latest=(cur,e)=>!cur||(e._t||0)>(cur._t||0)?e:cur, cmE=new Map(), rmE=new Map(), exE=new Map();
+  for(const e of evs){
+    if(e.k==='gt'||e.k==='q'){const k=pkey(e.a,e.b);let g=pairs.get(k);if(!g)pairs.set(k,g={a:Math.min(e.a,e.b),b:Math.max(e.a,e.b),all:[]});g.all.push(e);}
+    else if(e.k==='cm') cmE.set(e.a,latest(cmE.get(e.a),e));
+    else if(e.k==='rm') rmE.set(e.a,latest(rmE.get(e.a),e));
+    else if(e.k==='ex') exE.set(e.a,latest(exE.get(e.a),e));
+  }
+  const rm=new Set(), ex=new Set(), cmt=new Map();
+  for(const [l,e] of rmE) if(!e.off) rm.add(l);
+  for(const [l,e] of exE) if(!e.off) ex.add(l);
+  for(const [l,e] of cmE) if(!e.off&&String(e.c||'').trim()) cmt.set(l,e.c);
+  const adjAll=new Map(), adjOk=new Map(), qAll=new Set(), qOk=new Set();
+  const link=(mp,a,b)=>{if(!mp.has(a))mp.set(a,[]);mp.get(a).push(b);};
+  for(const [k,g] of pairs){
+    g.all.sort((x,y)=>(y.d||'').localeCompare(x.d||'')||(y.t||0)-(x.t||0));   // от новых к старым
+    const live=g.all.filter(e=>!e.off);
+    g.eff=live.reduce((b,e)=>!b||better(e,b)?e:b,null);
+    g.changed=new Set(live.map(verdictOf)).size>1;   // про пару говорили разное: передумал или врёт
+    const e=g.eff; if(!e) continue;
+    if(e.k==='q'){qAll.add(k);if(e.ok)qOk.add(k);}
+    else{link(adjAll,e.a,e.b);if(e.ok)link(adjOk,e.a,e.b);}
+  }
+  m={pairs,cmt,rm,ex,adjAll,adjOk,qAll,qOk}; MODEL.set(pid,m); return m;
 }
-// сохраняем не сразу, а через 0.3 с после последнего изменения
-function scheduleSave(){
-  LASTEDIT=Date.now(); clearTimeout(saveTimer); saveTimer=setTimeout(saveOps,300);
+function reach(adj,from,to){   // есть ли цепочка «сложнее» от from до to
+  const seen=new Set([from]), st=[from];
+  while(st.length){for(const n of adj.get(st.pop())||[]){if(n===to)return true;if(!seen.has(n)){seen.add(n);st.push(n);}}}
+  return false;
+}
+// отношение уровня L к цели T по мнениям игрока: 'up' - L сложнее, 'down' - легче, '?' - не сравниваются, null - мнения нет
+function relCore(m,T,L,okOnly){
+  const adj=okOnly?m.adjOk:m.adjAll, up=reach(adj,L,T), down=reach(adj,T,L);
+  if(up&&down) return '?';
+  if(up) return 'up'; if(down) return 'down';
+  return (okOnly?m.qOk:m.qAll).has(pkey(T,L))?'?':null;
+}
+// Итоги: считаются только подтверждённые мнения (✓); неподтверждённые показываются зачёркнутыми, а если мнения нет - берётся порядок листа
+function rel(p,l){
+  const m=model(p.id); if(m.rm.has(l)) return 'x';
+  return relCore(m,tid(),l,true)||relCore(m,tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
+}
+const isConf=(p,l)=>relCore(model(p.id),tid(),l,true)!==null;
+const isRm=(p,l)=>model(p.id).rm.has(l);
+const isEx=p=>model(p.id).ex.has(tid());
+function getCmt(p,l){
+  const m=model(p.id), g=m.pairs.get(pkey(tid(),l)), a=g&&g.eff&&g.eff.c?g.eff.c:'', b=m.cmt.get(l)||'';
+  return [a,b].filter(Boolean).join('\n');
+}
+// пометки у игрока в списке «Мнения»
+function badges(p){
+  const m=model(p.id), T=tid(); let man=0, conf=0, warn=0;
+  for(const l of p.levels){
+    const g=m.pairs.get(pkey(T,l)); if(!g||!g.eff) continue;
+    if(g.eff.s==='m') man++; if(g.eff.ok) conf++; if(g.changed) warn++;
+  }
+  return {man,conf,warn,rm:[...m.rm].filter(l=>p.levels.includes(l)).length};
+}
+
+// --- правки: каждая - новое событие, старые остаются в истории
+const dbCopy=e=>{const {virtual,src,...r}=e;return r;};
+let evTimer=null, evPending={};
+function flushEvs(){
+  const out=evPending; evPending={}; clearTimeout(evTimer); evTimer=null;
+  if(!Object.keys(out).length) return Promise.resolve();
+  return api('/api/events',{events:out}).then(()=>{$('#status').textContent='мнения сохранены';$('#status').className='';});
+}
+function putEvs(list,quiet){   // quiet: перерисовать только «Итоги» (чтобы не терять курсор в поле комментария)
+  const now=Date.now();
+  list.forEach((ev,i)=>{
+    const e={...ev,_t:now+i}; if(!e.id) e.id=uid(); if(!e.t) e.t=now;
+    EVS[e.id]=e; evPending[e.id]=e;
+  });
+  EVV++; MODEL.clear(); LASTEDIT=now;
   $('#status').textContent='сохраняю...'; $('#status').className='';
+  clearTimeout(evTimer); evTimer=setTimeout(flushEvs,quiet?400:50);
+  if(quiet) renderSummary(); else renderAll();
 }
-function setCmt(p,l,text){
-  const o=OP()[p.id]??={};
-  o.comments??={}; o._t=Date.now();
-  if(text.trim()) o.comments[l]=text; else delete o.comments[l];
-  cleanup(p); scheduleSave();
-  renderSummary();   // вкладку «Мнения» не перерисовываем, чтобы курсор не выпал из поля
+const putEv=(ev,quiet)=>putEvs([ev],quiet);
+function addStmt(pid,{kind,a,b,date,c,v,ok}){   // новое ручное мнение о паре
+  putEv({p:pid,k:kind,a,b,d:/^\d{4}-\d{2}-\d{2}$/.test(date||'')?date:today(),s:'m',...(c&&c.trim()?{c:c.trim()}:{}),...(safeUrl((v||'').trim())?{v:v.trim()}:{}),ok:!!ok});
 }
+function setOk(pid,a,b,on){   // галочка: подтвердить мнение о паре (или снять подтверждение)
+  const g=model(pid).pairs.get(pkey(a,b)), e=g&&g.eff;
+  if(e){putEv({...dbCopy(e),ok:on});return;}
+  if(!on) return;
+  const hi=dpos(a)<=dpos(b)?a:b;   // мнения нет - подтверждаем то, что следует из листа
+  putEv({p:pid,k:'gt',a:hi,b:hi===a?b:a,d:today(),s:'m',ok:true});
+}
+const setOff=(e,on)=>putEv({...dbCopy(e),off:on});   // отозвать мнение (или вернуть)
+function setCm(pid,l,text){putEv({id:`cm:${pid}:${l}`,p:pid,k:'cm',a:l,c:text,d:today(),s:'m',off:!text.trim()},true);}
+const setRm=(pid,l,on)=>putEv({id:`rm:${pid}:${l}`,p:pid,k:'rm',a:l,d:today(),s:'m',off:!on});
+const setEx=(pid,T,on)=>putEv({id:`ex:${pid}:${T}`,p:pid,k:'ex',a:T,d:today(),s:'m',off:!on});
+const removeRecord=(p,l)=>{hidePop();setRm(p.id,l,true);};
 function setNote(p,text){
   OPS.players??={}; OPS.players_t??={}; LASTEDIT=Date.now();
   OPS.players_t[p.id]=Date.now();
@@ -369,14 +463,22 @@ function setNote(p,text){
   },300);
   renderSummary();
 }
-function removeRecord(p,l){
-  hidePop();
-  edit(p,o=>{o.removedLevels=[...new Set([...(o.removedLevels||[]),l])];});
+// мнения из описаний YouTube (файл yt_opinions.json из приватного репозитория): игрок -> список мнений
+async function ensureYt(force){
+  if(YT&&!force) return YT;
+  const r=await api('/api/ytops'+(force?'?force=1':'')), by=new Map();
+  for(const row of r.rows||[]) if(row.player_id!=null){const k=String(row.player_id); if(!by.has(k)) by.set(k,[]); by.get(k).push(row);}
+  const res={by,note:r.error||r.note||'',n:(r.rows||[]).length};
+  if(res.n){YT=res;MODEL.clear();}   // пустой результат не запоминаем: при следующем открытии попробуем снова
+  return res;
 }
-async function saveOps(){
-  await api('/api/opinions',{key:String(DATA.target.id),opinions:OP()});
-  $('#status').textContent='мнения сохранены';
+async function ensureCat(){
+  if(CAT&&CATSRC===POS_SRC) return;
+  const r=await api('/api/catalog?src='+POS_SRC);
+  if(r.error) throw new Error(r.error);
+  CAT=r.levels; CATSRC=POS_SRC;
 }
+
 
 /* ---------- вкладка «Итоги» ---------- */
 let LAST_ROWS=[];
@@ -483,7 +585,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePop();});
 function goRecord(p,l){
   hidePop();
   go(()=>{
-    SEL=p.id; filterQ=''; PAIRSRC=null; CMT=getCmt(p,l)?l:null;
+    SEL=p.id; filterQ=''; OPEN=getCmt(p,l)?{id:l,panel:'cmt'}:null;
     tab('op');          // сначала показываем вкладку, иначе прокручивать нечего
     renderOpinions();
     $('#plist .pi.on')?.scrollIntoView({block:'nearest'});
@@ -503,7 +605,50 @@ function exportCsv(){
   a.download=`pc_opinions_${DATA.target.pos}.csv`; a.click();
 }
 
-/* ---------- вкладка «Мнения» ---------- */
+/* ---------- панель одной пары уровней (общая для вкладок «Мнения» и «Игроки») ---------- */
+const relLabel=(e,nm)=>e.k==='q'?'? не сравниваются':`${nm(e.a)} сложнее ${nm(e.b)}`;
+const findEv=(pid,id)=>{for(const g of model(pid).pairs.values()) for(const e of g.all) if(e.id===id) return e;return null;};
+// история мнений о паре a-b (с датами и источниками) и форма нового ручного мнения; pre: 'ab' (a сложнее b), 'ba', 'q'
+function pairPanel(pid,a,b,nm,pre){
+  const g=model(pid).pairs.get(pkey(a,b)), all=g?g.all:[], sel=pre||'q';
+  const srcT=e=>e.s==='m'?'вручную':`YouTube${e.src?' ('+esc(e.src)+')':''}${e.virtual?', не принято':''}`;
+  const hist=all.length?all.map(e=>`<div class="hrow${g.eff===e?' cur':''}${e.off?' off':''}">
+      <b>${esc(e.d||'без даты')}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''}${g.eff===e?' <small class="mut">· действует сейчас</small>':''}
+      ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
+      ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
+      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button></span></div>`).join('')
+    :'<p class="hint">Мнений об этой паре пока нет.</p>';
+  const warn=g&&g.changed?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'';
+  const nmv=`rel-${a}-${b}`;
+  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">${esc(nm(a))} ⟷ ${esc(nm(b))}: история мнений</div>${hist}
+    <div class="hl2">Новое мнение (ручное)</div>
+    <div class="cmp"><label><input type="radio" name="${nmv}" value="ab" ${sel==='ab'?'checked':''}> ${esc(nm(a))} сложнее ${esc(nm(b))}</label>
+      <label><input type="radio" name="${nmv}" value="ba" ${sel==='ba'?'checked':''}> ${esc(nm(b))} сложнее ${esc(nm(a))}</label>
+      <label><input type="radio" name="${nmv}" value="q" ${sel==='q'?'checked':''}> ? не сравниваются / неизвестно</label>
+      <div class="frow"><label>дата мнения <input type="date" class="pd" value="${today()}"></label>
+        <label>источник <input type="text" class="pv" placeholder="ссылка (видео, сообщение)"></label></div>
+      <input type="text" class="pc" placeholder="комментарий">
+      <label><input type="checkbox" class="pok"> подтверждено (учитывать в итогах)</label>
+      <button data-pp="save">Сохранить мнение</button></div></div>`;
+}
+// клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
+function ppClick(e,done){
+  const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
+  const a=+root.dataset.a, c=+root.dataset.b, pid=+root.dataset.p, act=b.dataset.pp;
+  if(act==='save'){
+    const rel=(root.querySelector('input[type=radio]:checked')||{}).value||'q';
+    const o={date:root.querySelector('.pd').value,c:root.querySelector('.pc').value,v:root.querySelector('.pv').value,ok:root.querySelector('.pok').checked};
+    done&&done();
+    if(rel==='ab') addStmt(pid,{...o,kind:'gt',a,b:c}); else if(rel==='ba') addStmt(pid,{...o,kind:'gt',a:c,b:a}); else addStmt(pid,{...o,kind:'q',a,b:c});
+  }else{
+    const ev=findEv(pid,b.dataset.id); if(!ev) return true;
+    if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
+  }
+  return true;
+}
+
+/* ---------- вкладка «Мнения»: часть мнений игрока, которая влияет на сравнение с целью ---------- */
+let OPEN=null;   // раскрытая панель у уровня: {id, panel: 'pair'|'cmt', pre}
 function renderOpinions(){
   const box=$('#tab-op');
   if(!DATA){box.innerHTML='<p class="hint">Сначала загрузите данные.</p>';return;}
@@ -511,9 +656,9 @@ function renderOpinions(){
   if(SEL==null||!DATA.players.some(p=>p.id===SEL)) SEL=DATA.players[0].id;
   const q=filterQ.toLowerCase();
   const list=DATA.players.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
-    const o=OP()[p.id]||{}, n=(o.unkLevels||[]).length+(o.unkPairs||[]).length, m=(o.removedLevels||[]).length;
+    const bd=badges(p);
     return `<div class="pi ${p.id===SEL?'on':''} ${isEx(p)?'ex':''}" data-p="${p.id}"><span>${esc(p.name)}</span>
-      <small>${profileLink(p,'↗')} ${getNote(p)?'📝':''}${changed(p)?'✎':''}${n?` ?${n}`:''}${m?` −${m}`:''} <button class="x" data-ex="${p.id}" title="${isEx(p)?'вернуть игрока':'вычеркнуть игрока'}">${isEx(p)?'↩':'✕'}</button></small></div>`;}).join('');
+      <small>${profileLink(p,'↗')} ${getNote(p)?'📝':''}${bd.man?' ✎'+bd.man:''}${bd.conf?' ✓'+bd.conf:''}${bd.warn?' ⚠'+bd.warn:''}${bd.rm?` −${bd.rm}`:''} <button class="x" data-ex="${p.id}" title="${isEx(p)?'вернуть игрока':'вычеркнуть игрока'}">${isEx(p)?'↩':'✕'}</button></small></div>`;}).join('');
   const p=DATA.players.find(x=>x.id===SEL);
   const prevList=$('#plist'), listScroll=prevList?prevList.scrollTop:0, pageScroll=window.scrollY;
   box.innerHTML=`<div class="cols">
@@ -523,262 +668,307 @@ function renderOpinions(){
   $('#plist').onclick=e=>{
     if(e.target.closest('a')) return;   // клик по ссылке не должен выбирать игрока
     const x=e.target.closest('button[data-ex]');
-    if(x){const pl=DATA.players.find(q=>q.id===+x.dataset.ex);edit(pl,o=>{o.excluded=!o.excluded;if(!o.excluded)delete o.excluded;});return;}
-    const el=e.target.closest('.pi');if(el)go(()=>{SEL=+el.dataset.p;PAIRSRC=null;renderOpinions();});};
+    if(x){const pl=DATA.players.find(q=>q.id===+x.dataset.ex);setEx(pl.id,tid(),!isEx(pl));return;}
+    const el=e.target.closest('.pi');if(el)go(()=>{SEL=+el.dataset.p;OPEN=null;renderOpinions();});};
   renderEditor(p);
   $('#plist').scrollTop=listScroll; window.scrollTo(0,pageScroll);
 }
+function bulkOk(p,on){   // подтвердить (или снять подтверждение) сразу все мнения игрока о парах «уровень - цель»
+  const T=tid(), m=model(p.id), list=[];
+  for(const l of p.levels){
+    if(l===T||m.rm.has(l)) continue;
+    const g=m.pairs.get(pkey(T,l)), e=g&&g.eff;
+    if(e){if(!!e.ok!==on) list.push({...dbCopy(e),ok:on});}
+    else if(on){const hi=dpos(l)<dpos(T)?l:T; list.push({p:p.id,k:'gt',a:hi,b:hi===l?T:l,d:today(),s:'m',ok:true});}
+  }
+  if(list.length) putEvs(list);
+}
 function renderEditor(p){
-  const ord=order(p), o=OP()[p.id]||{}, ul=o.unkLevels||[], up=o.unkPairs||[], rm=o.removedLevels||[];
-  const T=tid();
-  const vis=ord.filter(x=>!rm.includes(x)), gone=ord.filter(x=>rm.includes(x));
-  if(PAIRSRC!=null&&!vis.includes(PAIRSRC)) PAIRSRC=null;
-  const partners=id=>up.filter(([a,b])=>a===id||b===id).map(([a,b])=>a===id?b:a);
-  const srcP=PAIRSRC!=null?partners(PAIRSRC):[];
-  let h='';
-  vis.forEach((id,i)=>{
-    const isT=id===T, r=isT?null:rel(p,id), pt=partners(id).filter(x=>!rm.includes(x));
-    const vu=vurl(p,id), ttl=(isT?'★ ':'')+esc(lname(id))+esc(pgs(progOf(p,id)));
-    const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" draggable="false" title="открыть видео прохождения">${ttl} ▶</a>`
-                   :`<span class="nm" title="видео нет">${ttl}</span>`;
-    const cls=['row'];
-    if(isT)cls.push('tgt'); if(ul.includes(id))cls.push('unkl');
-    if(id===PAIRSRC)cls.push('psrc'); else if(PAIRSRC!=null&&srcP.includes(id))cls.push('pr');
-    h+=`<div class="${cls.join(' ')}" draggable="true" data-id="${id}">
-      <span class="grip">⠿</span><span class="idx">${i+1}</span>
-      ${nmHtml}
-      ${pt.length?`<small class="pl" title="не сравнивается с: ${esc(pt.map(x=>lname(x)).join(', '))}">⇄${pt.length}</small>`:''}
-      ${isT?'<small>целевой</small>':`<span class="chip ${r==='?'?'unk':r}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':'? неизвестно'}</span>`}
-      ${isT?'':`<input type="checkbox" class="ok" data-id="${id}" ${isConf(p,id)?'checked':''} title="подтвердить мнение: без галочки оно не считается в итогах">`}
-      <button data-act="cmt" data-id="${id}" class="${getCmt(p,id)?'act':''}" title="комментарий">💬</button>
-      <button data-act="unkl" data-id="${id}" class="${ul.includes(id)?'act':''}" title="не знаю, как этот уровень соотносится с остальными">?</button>
-      <button data-act="pairsel" data-id="${id}" class="${id===PAIRSRC?'act':''}" title="поставить «?» между этим и любым другим уровнем (они не сравниваются друг с другом)">⇄</button>
-      ${isT?'':`<button data-act="rmlvl" data-id="${id}" title="вычеркнуть этот уровень у игрока">✕</button>`}
-    </div>`;
-    if(CMT===id) h+=`<textarea class="cm" data-id="${id}" placeholder="комментарий: ${esc(p.name)} — ${esc(lname(id))}">${esc(getCmt(p,id))}</textarea>`;
-    if(i<vis.length-1){
-      const a=id,b=vis[i+1],on=up.some(([x,y])=>pairKey(x,y)===pairKey(a,b));
-      h+=`<div class="sep"><button data-act="pair" data-a="${a}" data-b="${b}" class="${on?'act':''}"
-        title="эти два уровня друг с другом не сравниваются">${on?'? не сравниваются':'?'}</button></div>`;
+  const T=tid(), m=model(p.id);
+  const others=p.levels.filter(l=>l!==T).sort((a,b)=>pos(a)-pos(b));
+  const vis=others.filter(l=>!m.rm.has(l)), gone=others.filter(l=>m.rm.has(l));
+  const tv=vurl(p,T);
+  let h=`<div class="row tgt"><span class="nm">★ ${esc(lname(T))}</span><small>целевой${tv?` · <a href="${esc(tv)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</small></div>`;
+  vis.forEach(id=>{
+    const r=rel(p,id), conf=isConf(p,id), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
+    const vu=vurl(p,id), ttl=esc(lname(id))+esc(pgs(progOf(p,id)));
+    const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео прохождения">${ttl} ▶</a>`:`<span class="nm" title="видео нет">${ttl}</span>`;
+    const info=e?`${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}`:'как в листе';
+    const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',q:'q'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
+    h+=`<div class="row" data-id="${id}">${nmHtml}
+      <span class="chip ${r==='?'?'unk':r}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':'? не сравниваются'}</span>
+      <small class="mut">${info}</small>${g&&g.changed?' <span class="warn" title="про эту пару говорили разное">⚠</span>':''}
+      ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('q','?','не сравниваются / неизвестно')}
+      <input type="checkbox" class="ok" data-id="${id}" ${conf?'checked':''} title="подтвердить мнение вручную: без галочки оно не считается в итогах">
+      <button data-act="hist" data-id="${id}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?'act':''}" title="история мнений об этой паре">🕘</button>
+      <button data-act="cmt" data-id="${id}" class="${(m.cmt.has(id)||(e&&e.c))?'act':''}" title="комментарий к уровню">💬</button>
+      <button data-act="rmlvl" data-id="${id}" title="вычеркнуть этот уровень у игрока (рекорд не засчитывается)">✕</button></div>`;
+    if(OPEN&&OPEN.id===id){
+      if(OPEN.panel==='cmt') h+=`<textarea class="cm" data-id="${id}" placeholder="комментарий: ${esc(p.name)} — ${esc(lname(id))}">${esc(m.cmt.get(id)||'')}</textarea>`;
+      else h+=pairPanel(p.id,id,T,lname,OPEN.pre);
     }
   });
-  const far=up.filter(([a,b])=>{const ia=vis.indexOf(a),ib=vis.indexOf(b);return ia<0||ib<0||Math.abs(ia-ib)!==1;});
-  const others=vis.filter(x=>x!==T), allOk=others.every(x=>isConf(p,x));
+  const allOk=vis.length>0&&vis.every(x=>isConf(p,x));
   $('#editor').innerHTML=`
     <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
       <button id="btn-note" class="${getNote(p)?'act':''}" title="комментарий об игроке">💬</button>
       <button id="btn-all">${allOk?'Снять все галочки':'✓ Подтвердить все'}</button>
-      <button id="btn-reset" ${changed(p)?'':'disabled'}>Сбросить к листу</button>
       <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
     ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
-    <p class="hint">Сверху — самый сложный. Перетаскивайте строки мышью. <b>✓</b> — подтвердить мнение. <b>?</b> — уровень неизвестен целиком;
-      <b>⇄</b> — «?» между этим и любым другим уровнем; <b>✕</b> — убрать уровень у этого игрока.</p>
-    ${PAIRSRC!=null?`<div class="banner">Выберите второй уровень для «?» с ${esc(lname(PAIRSRC))}. Повторное ⇄ на нём или Esc — отмена.</div>`:''}
+    <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ ?</b> — записать новое ручное мнение (с датой и источником),
+      <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
     <div id="ytblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
-    ${far.length?`<div class="note">«?» между неблизкими уровнями:<br>${far.map(([a,b])=>
-      `<span>${esc(lname(a))} ⟷ ${esc(lname(b))}<button data-act="rmpair" data-a="${a}" data-b="${b}">✕</button></span>`).join('')}</div>`:''}
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
       `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
-  fillYt(p,vis);
-  $('#btn-ex').onclick=()=>edit(p,o=>{o.excluded=!o.excluded;if(!o.excluded)delete o.excluded;});
-  $('#btn-reset').onclick=()=>{PAIRSRC=null;edit(p,o=>{o.order=null;o.unkLevels=[];o.unkPairs=[];o.removedLevels=[];o.conf=[];});};
-  $('#btn-all').onclick=()=>edit(p,o=>{o.conf=allOk?[]:others;});
+  $('#btn-ex').onclick=()=>setEx(p.id,T,!isEx(p));
+  $('#btn-all').onclick=()=>bulkOk(p,!allOk);
   $('#btn-note').onclick=()=>{NOTE=NOTE===p.id?null:p.id;renderOpinions();$('#note')?.focus();};
   if($('#note')) $('#note').oninput=e=>{setNote(p,e.target.value);$('#btn-note').classList.toggle('act',!!e.target.value.trim());};
   const rows=$('#rows');
   rows.onclick=e=>{
+    if(ppClick(e,()=>{OPEN=null;})) return;
     const b=e.target.closest('button'); if(!b) return;
-    const act=b.dataset.act, id=+b.dataset.id, a=+b.dataset.a, bb=+b.dataset.b;
-    if(act==='cmt'){CMT=CMT===id?null:id;renderOpinions();$('#rows .cm')?.focus();}
-    else if(act==='unkl') edit(p,o=>{const s=new Set(o.unkLevels||[]);s.has(id)?s.delete(id):s.add(id);o.unkLevels=[...s];});
-    else if(act==='pair') edit(p,o=>togglePair(o,a,bb));
-    else if(act==='pairsel'){
-      if(PAIRSRC==null){PAIRSRC=id;renderOpinions();}
-      else if(PAIRSRC===id){PAIRSRC=null;renderOpinions();}
-      else{const src=PAIRSRC;PAIRSRC=null;edit(p,o=>togglePair(o,src,id));}
-    }
+    const act=b.dataset.act, id=+b.dataset.id;
+    if(act==='set'){const pre=({up:'ab',down:'ba',q:'q'})[b.dataset.rel];OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===pre?null:{id,panel:'pair',pre};renderOpinions();}
+    else if(act==='hist'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?null:{id,panel:'pair',pre:null};renderOpinions();}
+    else if(act==='cmt'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='cmt'?null:{id,panel:'cmt'};renderOpinions();$('#rows .cm')?.focus();}
     else if(act==='rmlvl') removeRecord(p,id);
   };
   rows.onchange=e=>{   // поставили или сняли галочку
     const t=e.target.closest('.ok'); if(!t) return;
-    const id=+t.dataset.id;
-    edit(p,o=>{const s=new Set(o.conf||[]);t.checked?s.add(id):s.delete(id);o.conf=[...s];});
+    setOk(p.id,T,+t.dataset.id,t.checked);
   };
-  rows.oninput=e=>{   // срабатывает на каждую набранную букву
-    const t=e.target.closest('.cm'); if(!t) return;
+  rows.oninput=e=>{   // комментарий к уровню: срабатывает на каждую набранную букву
+    const t=e.target.closest('textarea.cm'); if(!t) return;
     const id=+t.dataset.id;
-    setCmt(p,id,t.value);
+    setCm(p.id,id,t.value);
     $(`#rows button[data-act=cmt][data-id="${id}"]`).classList.toggle('act',!!t.value.trim());
   };
   $('#editor').onclick=e=>{
-    const b=e.target.closest('button[data-act=rmpair],button[data-act=rest]'); if(!b) return;
-    if(b.dataset.act==='rmpair') edit(p,o=>togglePair(o,+b.dataset.a,+b.dataset.b));
-    else edit(p,o=>{o.removedLevels=(o.removedLevels||[]).filter(x=>x!==+b.dataset.id);});
+    const b=e.target.closest('button[data-act=rest]'); if(b) setRm(p.id,+b.dataset.id,false);
   };
-  rows.ondragstart=e=>{const r=e.target.closest('.row');if(!r)return;dragId=+r.dataset.id;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(dragId));};
-  rows.ondragend=()=>{dragId=null;clearMarks();document.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));};
+  fillYt(p);
 }
-// место вставки считается по положению курсора среди всех строк. Обработчики висят на всём документе:
-// так перенос работает и над разделителями, и в зазорах, и выше первой / ниже последней строки
-function dropPoint(e){
-  const rows=$('#rows'); if(!rows) return null;
-  const rs=[...rows.querySelectorAll('.row')].filter(r=>+r.dataset.id!==dragId);
-  for(const r of rs){const rc=r.getBoundingClientRect();if(e.clientY<rc.top+rc.height/2)return {el:r,after:false};}
-  return rs.length?{el:rs[rs.length-1],after:true}:null;
-}
-document.addEventListener('dragover',e=>{
-  if(dragId==null) return;
-  e.preventDefault(); e.dataTransfer.dropEffect='move'; clearMarks();
-  const d=dropPoint(e); if(d) d.el.classList.add(d.after?'after':'before');
-});
-document.addEventListener('drop',e=>{
-  if(dragId==null) return;
-  e.preventDefault();
-  const d=dropPoint(e), id=dragId; clearMarks(); dragId=null;
-  const p=DATA&&DATA.players.find(x=>x.id===SEL); if(!d||!p) return;
-  const ord2=order(p).filter(x=>x!==id), i=ord2.indexOf(+d.el.dataset.id)+(d.after?1:0);
-  ord2.splice(i,0,id); edit(p,o=>{o.order=ord2;});
-});
-function clearMarks(){document.querySelectorAll('.before,.after').forEach(x=>x.classList.remove('before','after'));}
-function togglePair(o,a,b){
-  const k=pairKey(a,b), cur=o.unkPairs||[];
-  o.unkPairs=cur.some(([x,y])=>pairKey(x,y)===k)?cur.filter(([x,y])=>pairKey(x,y)!==k):[...cur,[a,b]];
+// во вкладке «Мнения»: что игрок сам написал в описаниях видео про сравнение этих уровней с целью (подробности - в истории пары)
+async function fillYt(p){
+  const box=$('#ytblock'); if(!box) return;
+  try{await ensureYt();}catch(e){return;}
+  const T=tid(), m=model(p.id), n=[...m.pairs.values()].filter(g=>(g.a===T||g.b===T)&&g.all.some(e=>e.virtual||e.s==='y')&&p.levels.includes(g.a===T?g.b:g.a)).length;
+  const el=$('#ytblock'); if(!el||!n) return;
+  el.innerHTML=`<div class="ytb">Из описаний YouTube найдены мнения о ${n} парах «уровень — цель». Откройте 🕘 у уровня: там даты, цитаты и ссылки на видео; подтвердите ✓ то, что принимаете.</div>`;
 }
 
+/* ---------- вкладка «Игроки»: основа всех мнений. Карта уровней игрока (сверху самый сложный) ---------- */
+let PLSEL=null, plQ='', PLINFO={}, PLSEARCH=[], plRun=0, plTimer=null, MAPSEL=null, LINK=false, LINKSRC=null;
+const PLV={}, MAPV={}, MAPST={};   // PLV - уровни игрока, MAPV - положение карты (сдвиг и масштаб), MAPST - раскладка карты
+const MW=176, MH=32, ROWH=54, GAPX=16;
+const catName=id=>{const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
+const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 
-/* ---------- вкладка «Игроки»: все мнения одного игрока по всем целям (только просмотр, править - во вкладке «Мнения») ---------- */
-let PLSEL=null, plQ='', PLINFO={}, CAT=null, CATSRC=null, plRun=0, YT=null;
-const meaningful=o=>!!o&&typeof o==='object'&&!!((o.order&&o.order.length)||(o.unkLevels||[]).length||(o.unkPairs||[]).length||(o.removedLevels||[]).length||o.excluded||(o.conf||[]).length||(o.comments&&Object.keys(o.comments).length));
-// мнения из описаний YouTube (файл yt_opinions.json из приватного репозитория): игрок -> список мнений
-async function ensureYt(force){
-  if(YT&&!force) return YT;
-  const r=await api('/api/ytops'+(force?'?force=1':'')), by=new Map();
-  for(const row of r.rows||[]) if(row.player_id!=null){const k=String(row.player_id); if(!by.has(k)) by.set(k,[]); by.get(k).push(row);}
-  const res={by,note:r.error||r.note||'',n:(r.rows||[]).length};
-  if(res.n) YT=res;   // пустой результат не запоминаем: при следующем открытии попробуем снова
-  return res;
+// уровни игрока и все уровни, о которых про него есть мнения
+function mapNodes(pid){
+  const m=model(pid), seen=new Map();
+  for(const [l,pc,v] of (PLV[pid]||[])) seen.set(l,{id:l,pct:pc,video:v,own:true});
+  for(const g of m.pairs.values()){const e=g.eff;if(!e)continue;for(const l of [e.a,e.b]) if(!seen.has(l)) seen.set(l,{id:l,pct:null,video:null,own:false});}
+  for(const l of m.rm) if(!seen.has(l)) seen.set(l,{id:l,pct:null,video:null,own:false});
+  return [...seen.values()].map(n=>{const c=CAT&&CAT[n.id];return {...n,name:c?c[0]:'уровень '+n.id,pos:c&&c[1]!=null?c[1]:1e9};});
 }
-async function ensureCat(){
-  if(CAT&&CATSRC===POS_SRC) return;
-  const r=await api('/api/catalog?src='+POS_SRC);
-  if(r.error) throw new Error(r.error);
-  CAT=r.levels; CATSRC=POS_SRC;
-}
-function manualEntries(pid){   // правки игрока вручную по всем целям
-  const out=[];
-  for(const [T,pm] of Object.entries(OPS)){
-    if(T==='players'||T==='players_t'||!pm||typeof pm!=='object') continue;
-    if(meaningful(pm[pid])) out.push([+T,pm[pid]]);
+// Порядок уровней сверху вниз: по позиции в листе, но так, чтобы выполнялись мнения «a сложнее b» (топологическая сортировка).
+// Уровни, связанные мнением «не сравниваются» (ручным), стоят в одной строке. Возвращает строки: [[id, ...], ...]
+function mapOrder(pid,nodes){
+  const m=model(pid), ids=new Set(nodes.map(n=>n.id)), parent=new Map(nodes.map(n=>[n.id,n.id]));
+  const find=x=>{while(parent.get(x)!==x){parent.set(x,parent.get(parent.get(x)));x=parent.get(x);}return x;};
+  const edges=[];
+  for(const g of m.pairs.values()){
+    const e=g.eff; if(!e||!ids.has(e.a)||!ids.has(e.b)) continue;
+    if(e.k==='q'){if(!e.virtual) parent.set(find(e.a),find(e.b));} else edges.push([e.a,e.b]);
   }
-  return out;
-}
-// Ручное мнение важнее автоматического из YouTube. Что игрок сказал вручную про пару уровней:
-// 'a' - первый сложнее второго, 'b' - наоборот, '?' - не сравниваются, null - про эту пару вручную ничего нет
-// (порядок «как в листе» вручную не считается: учитываем только то, что человек поменял)
-function manualPair(entries,a,b){
-  let best=null, bt=-1;
-  for(const [,o] of entries){
-    const t=o._t||0; let v=null;
-    if((o.unkPairs||[]).some(([x,y])=>(x===a&&y===b)||(x===b&&y===a))) v='?';
-    else if(o.order){
-      const ia=o.order.indexOf(a), ib=o.order.indexOf(b), pa=catPos(a), pb=catPos(b);
-      if(ia>=0&&ib>=0&&pa<1e9&&pb<1e9&&pa!==pb&&(ia<ib)!==(pa<pb)) v=ia<ib?'a':'b';
-    }
-    if(v&&t>=bt){best=v;bt=t;}
+  const grp=new Map();
+  for(const n of nodes){const r=find(n.id);if(!grp.has(r))grp.set(r,{key:r,ids:[],pos:Infinity});const G=grp.get(r);G.ids.push(n);G.pos=Math.min(G.pos,n.pos);}
+  const out=new Map(), indeg=new Map();
+  for(const k of grp.keys()){out.set(k,new Set());indeg.set(k,0);}
+  for(const [a,b] of edges){const ga=find(a),gb=find(b);if(ga===gb||out.get(ga).has(gb))continue;out.get(ga).add(gb);indeg.set(gb,indeg.get(gb)+1);}
+  const cmp=(x,y)=>x.pos-y.pos||x.key-y.key, left=new Set(grp.keys()), rows=[];
+  while(left.size){
+    let best=null;
+    for(const k of left) if(indeg.get(k)<=0&&(best===null||cmp(grp.get(k),grp.get(best))<0)) best=k;
+    if(best===null) for(const k of left) if(best===null||cmp(grp.get(k),grp.get(best))<0) best=k;   // цикл в мнениях: берём по листу
+    left.delete(best);
+    rows.push(grp.get(best).ids.sort((x,y)=>x.pos-y.pos||x.id-y.id).map(n=>n.id));
+    for(const t of out.get(best)) indeg.set(t,indeg.get(t)-1);
   }
-  return best;
+  return rows;
 }
-// как показать мнение из YouTube рядом с ручными: перекрытое ручным бледнеет
-function ytStatus(r,entries){
-  const mv=manualPair(entries,r.level_id,r.other_id);
-  if(!mv) return {dim:false,tag:''};
-  if(r.verdict!=='?'&&mv==='a') return {dim:false,tag:' · совпадает с ручным мнением'};
-  return {dim:true,tag:mv==='?'?' · перекрыто: вручную «не сравниваются»':' · перекрыто ручным мнением'};
-}
-function playerOpinions(yt){   // id игрока -> {pid, targets: [[id цели, его мнения]], note, yt: [мнения из YouTube]}
-  const m=new Map(), get=pid=>{if(!m.has(pid))m.set(pid,{pid,targets:[],note:'',yt:[]});return m.get(pid);};
-  for(const [T,pm] of Object.entries(OPS)){
-    if(T==='players'||T==='players_t'||!pm||typeof pm!=='object') continue;
-    for(const [pid,o] of Object.entries(pm)) if(meaningful(o)) get(pid).targets.push([+T,o]);
+function edgeSvg(e,g,P,pid){
+  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k==='q'?'q':'gt',e.ok?'ok':(e.virtual?'yt':'un')];
+  if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
+  let d, mx, my;
+  if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
+    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2;d=`M${A.x} ${y1} C${A.x} ${y1+dy} ${B.x} ${y2-dy} ${B.x} ${y2}`;mx=(A.x+B.x)/2;my=(y1+y2)/2;}
+    else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
+    else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
+  }else{
+    if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
+    else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2;d=`M${U.x} ${y1} C${U.x} ${y1+dy} ${D.x} ${y2-dy} ${D.x} ${y2}`;mx=(U.x+D.x)/2;my=(y1+y2)/2;}
   }
-  for(const [pid,text] of Object.entries(OPS.players||{})) if(text) get(pid).note=text;
-  for(const [pid,rows] of yt.by) get(pid).yt=rows;
-  return m;
+  const lab=[e.k==='q'?'?':'',e.c?'💬':'',g.changed?'⚠':'',e.ok?'✓':''].join('');
+  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx}" y="${my}">${lab}</text>`:''}</g>`;
 }
-const catLv=id=>{const c=CAT&&CAT[id]; return c?`<b>${c[1]!=null?'#'+c[1]+' ':''}${esc(c[0])}</b>`:`уровень ${esc(id)}`;};
-const catPos=id=>{const c=CAT&&CAT[id]; return c&&c[1]!=null?c[1]:1e9;};
-const ytText=(r,tag)=>{const v=safeUrl(r.video);return `<span class="mut">· ${esc(r.date)} · ${esc(r.source)}${esc(tag||'')}${v?` · <a href="${esc(v)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</span>`;};
-function ytCards(rows,entries){
-  if(!rows.length) return '';
-  const sorted=[...rows].sort((a,b)=>catPos(a.level_id)-catPos(b.level_id)||catPos(a.other_id)-catPos(b.other_id)||(a.date<b.date?1:-1));
-  const st=sorted.map(r=>ytStatus(r,entries)), over=st.filter(s=>s.dim).length;
-  return `<div class="pcard"><h4>Из описаний YouTube (${rows.length}${over?`, из них перекрыто ручными мнениями: ${over}`:''})</h4>${sorted.map((r,i)=>
-    `<div class="${st[i].dim?'dim':''}"><div class="cm">${catLv(r.level_id)} ${r.verdict==='?'?'сравнивает с':'сложнее'} ${catLv(r.other_id)} ${ytText(r,st[i].tag)}</div><div class="q">${esc(r.text)}</div></div>`).join('')}</div>`;
+function mapSvg(pid){
+  const nodes=mapNodes(pid), rows=mapOrder(pid,nodes), byId=new Map(nodes.map(n=>[n.id,n])), P=new Map(), m=model(pid);
+  rows.forEach((r,i)=>r.forEach((id,j)=>P.set(id,{x:(j-(r.length-1)/2)*(MW+GAPX),y:i*ROWH,row:i})));
+  MAPST[pid]={rows,P};
+  let ed='', nd='';
+  for(const g of m.pairs.values()){const e=g.eff;if(e&&P.has(e.a)&&P.has(e.b)) ed+=edgeSvg(e,g,P,pid);}
+  for(const [id,pt] of P){
+    const n=byId.get(id), sel=(MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id)||LINKSRC===id;
+    const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
+    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="21">${esc(trunc(label,n.pct!=null&&n.pct<100?19:24))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}</g>`;
+  }
+  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${ed}${nd}</g>`;
 }
-function playerCards(e){
-  if(!e.targets.length) return e.note?'<p class="hint">Правок мнений по уровням нет, только комментарий об игроке.</p>':'';
-  return [...e.targets].sort((a,b)=>catPos(a[0])-catPos(b[0])).map(([T,o])=>{
-    const conf=o.conf||[], p=[];
-    if(o.excluded) p.push('<div class="cm">Игрок вычеркнут из этой цели.</div>');
-    if(o.order&&o.order.length) p.push(`<div class="sub">Порядок сложности по мнению игрока (сверху самый сложный):</div><ol>${o.order.map(x=>`<li${x===T?' class="tg"':''}>${catLv(x)}${x===T?' ← цель':''}${conf.includes(x)?' ✓':''}</li>`).join('')}</ol>`);
-    else if(conf.length) p.push(`<div class="sub">Подтверждено галочкой:</div><div class="cm">${conf.map(catLv).join(', ')}</div>`);
-    if((o.unkLevels||[]).length) p.push(`<div class="sub">Не знает, как сравнить с целью:</div><div class="cm">${o.unkLevels.map(catLv).join(', ')}</div>`);
-    if((o.unkPairs||[]).length) p.push(`<div class="sub">Пары, которые не сравнивает:</div>${o.unkPairs.map(([a,b])=>`<div class="cm">${catLv(a)} ↔ ${catLv(b)}</div>`).join('')}`);
-    if((o.removedLevels||[]).length) p.push(`<div class="sub">Рекорды убраны (не засчитываются):</div><div class="cm">${o.removedLevels.map(catLv).join(', ')}</div>`);
-    const cm=Object.entries(o.comments||{});
-    if(cm.length) p.push(`<div class="sub">Комментарии:</div>${cm.map(([l,t])=>`<div class="cm">${catLv(l)}: ${esc(t)}</div>`).join('')}`);
-    return `<div class="pcard"><h4>Цель: ${catLv(T)}</h4>${p.join('')}</div>`;
-  }).join('');
+function fitView(pid,w,h){
+  const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const p of st.P.values()){x0=Math.min(x0,p.x-MW/2);x1=Math.max(x1,p.x+MW/2);y0=Math.min(y0,p.y-MH/2);y1=Math.max(y1,p.y+MH/2);}
+  const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-40)/(y1-y0))*1.0);
+  return {k,tx:w/2-((x0+x1)/2)*k,ty:20-y0*k};
+}
+function nodePanel(pid,id){
+  const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
+  const vu=safeUrl(n.video), rel=[...m.pairs.values()].filter(g=>g.eff&&(g.a===id||g.b===id));
+  return `<div class="pcard"><h4>${esc(catName(id))}${n.pct!=null&&n.pct<100?` (${n.pct}%)`:''}${vu?` <a href="${esc(vu)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}${n.own?'':' <small class="mut">· у игрока нет рекорда на этом уровне</small>'}</h4>
+    <div class="toolbar"><button data-nd="link">🔗 Связать с другим уровнем</button><button data-nd="rm">${m.rm.has(id)?'↩ Вернуть рекорд':'✕ Убрать рекорд (не засчитывать)'}</button></div>
+    <textarea class="cm" data-nd="cmt" placeholder="комментарий к уровню у этого игрока">${esc(m.cmt.get(id)||'')}</textarea>
+    <div class="sub">Мнения об этом уровне (${rel.length}):</div>${rel.map(g=>{const e=g.eff,o=e.a===id?e.b:e.a;return `<div class="cm"><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a> <span class="mut">· ${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}${e.ok?' · ✓':''}${g.changed?' · ⚠':''}</span></div>`;}).join('')||'<span class="mut">пока нет</span>'}</div>`;
+}
+function mapSide(pid){
+  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — запишется мнение «сложнее / легче» для уровней, через которые вы его перенесли; бросьте точно на строку другого уровня — они «не сравниваются» (на одной высоте). Колесо — масштаб, перетаскивание фона — сдвиг.</p>';
+  if(MAPSEL.kind==='node') return nodePanel(pid,MAPSEL.id);
+  return `<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
+}
+function nodeClick(pid,id){
+  if(LINK){
+    if(LINKSRC==null){LINKSRC=id;$('#status').textContent='выберите второй уровень (или Esc)';}
+    else if(LINKSRC===id){LINKSRC=null;LINK=false;}
+    else{MAPSEL={kind:'edge',a:LINKSRC,b:id,pre:'q'};LINK=false;LINKSRC=null;}
+  }else MAPSEL={kind:'node',id};
+  renderPlayers();
+}
+// перетащили уровень: строка - это «одна высота», зазор между строками - новое место в порядке
+function nodeDrop(pid,id,cy){
+  const st=MAPST[pid]; if(!st) return renderPlayers();
+  const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r), list=[];
+  const mk=(k,a,b)=>({p:pid,k,a,b,d:today(),s:'m',ok:false});
+  if(Math.abs(r-ri)<=0.25&&ri>=0&&ri<rows.length){
+    if(ri!==cur) for(const z of rows[ri].filter(x=>x!==id).slice(0,12)) list.push(mk('q',id,z));
+  }else{
+    const gi=Math.max(0,Math.min(rows.length,Math.floor(r)+1));
+    if(gi<=cur){for(let i=gi;i<cur;i++) for(const z of rows[i]) list.push(mk('gt',id,z));}
+    else if(gi>cur+1){for(let i=cur+1;i<gi;i++) for(const z of rows[i]) list.push(mk('gt',z,id));}
+  }
+  if(!list.length) return renderPlayers();
+  if(list.length>60&&!confirm(`Будет записано ${list.length} мнений о парах уровней. Продолжить?`)) return renderPlayers();
+  putEvs(list);
+}
+function bindMap(pid,player){
+  const svg=$('#mapsvg'); if(!svg) return;
+  const g=$('#mapg'), st=MAPST[pid], V=MAPV[pid]??=fitView(pid,svg.clientWidth||900,svg.clientHeight||560);
+  const apply=()=>g.setAttribute('transform',`translate(${V.tx} ${V.ty}) scale(${V.k})`); apply();
+  const zoom=(f,px,py)=>{const k2=Math.max(.12,Math.min(3,V.k*f));V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
+  svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+  let d=null;
+  svg.addEventListener('pointerdown',e=>{
+    const n=e.target.closest('.mn'), ed=e.target.closest('.me');
+    if(n){const id=+n.dataset.id,P0=st.P.get(id);d={t:'node',id,sx:e.clientX,sy:e.clientY,moved:false,el:n,x0:P0.x,y0:P0.y};}
+    else d={t:'pan',ed,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};
+    try{svg.setPointerCapture(e.pointerId);}catch(_){}
+  });
+  svg.addEventListener('pointermove',e=>{
+    if(!d) return; const dx=e.clientX-d.sx, dy=e.clientY-d.sy;
+    if(!d.moved&&Math.hypot(dx,dy)<5) return; d.moved=true;
+    if(d.t==='pan'){V.tx=d.tx+dx;V.ty=d.ty+dy;apply();}
+    else{const x=d.x0+dx/V.k,y=d.y0+dy/V.k;d.cy=y;d.el.setAttribute('transform',`translate(${x-MW/2} ${y-MH/2})`);d.el.classList.add('drag');}
+  });
+  svg.addEventListener('pointerup',()=>{
+    if(!d) return; const q=d; d=null;
+    if(q.t==='node'){if(!q.moved) nodeClick(pid,q.id); else nodeDrop(pid,q.id,q.cy);}
+    else if(!q.moved){if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};renderPlayers();}else if(MAPSEL||LINK){MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}}
+  });
+  const cx=()=>[(svg.clientWidth||900)/2,(svg.clientHeight||560)/2];
+  $('#mz-in').onclick=()=>zoom(1.25,...cx()); $('#mz-out').onclick=()=>zoom(0.8,...cx());
+  $('#mz-fit').onclick=()=>{Object.assign(V,fitView(pid,svg.clientWidth||900,svg.clientHeight||560));apply();};
+  $('#mz-link').onclick=()=>{LINK=!LINK;LINKSRC=null;renderPlayers();};
 }
 async function renderPlayers(){
   const box=$('#tab-pl'), run=++plRun;
   try{
     if(OPSV===null) await fetchOps();
     await ensureCat();
-    const yt=await ensureYt(), all=playerOpinions(yt);
+    const yt=await ensureYt();
+    // кто есть в списке: у кого есть мнения (свои или из YouTube) или заметка
+    const all=new Map(), add=pid=>{if(!all.has(pid))all.set(pid,{pid,man:0,yt:0,note:false});return all.get(pid);};
+    for(const e of Object.values(EVS)) if(!e.off) add(String(e.p)).man++;
+    for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
+    for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
-    const need=[...all.values()].filter(e=>!e.yt.length&&!(e.pid in PLINFO)).map(e=>e.pid);   // ники игроков только с YouTube-мнениями берём из самих мнений
-    if(need.length) fromApi(await api('/api/players?ids='+need.join(',')));
-    for(const e of all.values()) if(!(e.pid in PLINFO)) PLINFO[e.pid]=e.yt.length?{name:e.yt[0].player,pc:[],gl:null,full:false}:{name:'игрок '+e.pid,pc:[],gl:null,full:true};
-    const sorted=[...all.values()].sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
-    if(PLSEL==null||!all.has(PLSEL)) PLSEL=sorted.length?sorted[0].pid:null;
+    const need=[...all.keys()].filter(id=>!(id in PLINFO)), noYt=[];
+    for(const id of need){const rows=yt.by.get(id);if(rows&&rows.length)PLINFO[id]={name:rows[0].player,pc:[],gl:null,full:false};else noYt.push(id);}
+    if(noYt.length) fromApi(await api('/api/players?ids='+noYt.join(',')));
+    for(const id of noYt) if(!(id in PLINFO)) PLINFO[id]={name:'игрок '+id,pc:[],gl:null,full:true};
+    for(const s of PLSEARCH){const id=String(s.id);if(!(id in PLINFO))PLINFO[id]={name:s.name,pc:[],gl:null,full:false};if(!all.has(id))all.set(id,{pid:id,man:0,yt:0,note:false});}
+    const q=plQ.trim().toLowerCase();
+    let items=[...all.values()];
+    if(q.length>=2){const ids=new Set(PLSEARCH.map(s=>String(s.id)));items=items.filter(e=>ids.has(e.pid)||PLINFO[e.pid].name.toLowerCase().includes(q));}
+    else items=items.filter(e=>e.man||e.yt||e.note);
+    items.sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
+    if(PLSEL==null&&items.length) PLSEL=items[0].pid;
+    if(PLSEL!=null&&!(PLSEL in PLINFO)){const r=await api('/api/players?ids='+PLSEL);fromApi(r);if(!(PLSEL in PLINFO))PLINFO[PLSEL]={name:'игрок '+PLSEL,pc:[],gl:null,full:true};}
     if(PLSEL!=null&&!PLINFO[PLSEL].full) fromApi(await api('/api/players?ids='+PLSEL));   // для ссылок на профили
+    const pid=PLSEL!=null?Number(PLSEL):null;
+    if(pid!=null&&!(pid in PLV)){const r=await api('/api/player?id='+pid);PLV[pid]=r.levels||[];}
     if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
-    const q=plQ.toLowerCase();
-    const list=sorted.filter(e=>PLINFO[e.pid].name.toLowerCase().includes(q)).map(e=>
-      `<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.targets.length?e.targets.length+' ц. ':''}${e.yt.length?'▶'+e.yt.length:''}</small></div>`).join('');
-    const cur=PLSEL!=null?all.get(PLSEL):null;
-    let detail='<p class="hint">Пока нет мнений. Они появляются, когда вы правите порядок уровней во вкладке «Мнения», а также из описаний видео на YouTube.</p>';
-    if(cur){
-      const info=PLINFO[cur.pid];
+    const list=items.map(e=>`<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.man?'✎'+e.man+' ':''}${e.yt?'▶'+e.yt:''}</small></div>`).join('');
+    let detail='<p class="hint">Найдите игрока по нику слева. Здесь можно задать порядок всех его пройденных уровней.</p>';
+    if(pid!=null){
+      const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'';
       const links=[info.gl!=null?`<a href="https://demonlist.org/profile/${encodeURIComponent(info.gl)}" target="_blank" rel="noopener noreferrer">Global Demonlist</a>`:'',
         ...(info.pc||[]).map(id=>`<a href="https://pointercrate.com/demonlist/statsviewer?player=${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">Pointercrate${(info.pc||[]).length>1?' #'+id:''}</a>`)].filter(Boolean).join(' · ');
-      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}целей с мнениями: ${cur.targets.length}${cur.yt.length?' · из YouTube: '+cur.yt.length:''}</div>`
-        +(cur.note?`<div class="pnote">${esc(cur.note)}</div>`:'')+playerCards(cur)+ytCards(cur.yt,cur.targets);
+      const nodes=mapNodes(pid).length;
+      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}уровней на карте: ${nodes}</div>
+        <textarea id="plnote" class="cm" placeholder="комментарий об игроке">${esc(nm)}</textarea>
+        <div class="toolbar"><button id="mz-in">＋</button><button id="mz-out">－</button><button id="mz-fit">⌂ Вписать</button><button id="mz-link" class="${LINK?'act':''}">🔗 Связать</button>
+          <span class="mut">${LINK?(LINKSRC==null?'выберите первый уровень':'выберите второй уровень'):'сплошная линия — подтверждено ✓, тонкая — нет, пунктир — из YouTube, ⚠ — говорили разное'}</span></div>
+        <svg id="mapsvg" class="map">${mapSvg(pid)}</svg><div id="mapside">${mapSide(pid)}</div>`;
     }
+    const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
-    const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, pos=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
-    box.innerHTML=`${ytHint}<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
+    box.innerHTML=`${ytHint}<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока (от 2 букв)" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
-    $('#plsearch').oninput=e=>{plQ=e.target.value;renderPlayers();};
-    if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(pos,pos);}
-    $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;renderPlayers();}};
+    $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim().length>=2){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
+    if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
+    $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}};
     if($('#ytretry')) $('#ytretry').onclick=async()=>{YT=null;await ensureYt(true);renderPlayers();};
+    if(pid!=null){
+      $('#plnote').oninput=e=>setNote({id:pid},e.target.value);
+      bindMap(pid);
+      $('#mapside').onclick=e=>{
+        if(ppClick(e,()=>{MAPSEL=null;})) return;
+        const b=e.target.closest('[data-nd]'); if(!b) return;
+        e.preventDefault(); const act=b.dataset.nd;
+        if(act==='link'){LINK=true;LINKSRC=MAPSEL.id;MAPSEL=null;renderPlayers();}
+        else if(act==='rm') setRm(pid,MAPSEL.id,!model(pid).rm.has(MAPSEL.id));
+        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b};renderPlayers();}
+      };
+      $('#mapside').oninput=e=>{const t=e.target.closest('textarea[data-nd=cmt]');if(t&&MAPSEL&&MAPSEL.kind==='node') setCm(pid,MAPSEL.id,t.value);};
+    }
   }catch(err){box.innerHTML=`<p class="hint">${esc(err.message||err)}</p>`;}
 }
-// во вкладке «Мнения»: что игрок сам написал в описаниях видео про уровни из его списка
-async function fillYt(p,vis){
-  const box=$('#ytblock'); if(!box) return;
-  let yt; try{await ensureCat(); yt=await ensureYt();}catch(e){return;}
-  const rows=(yt.by.get(String(p.id))||[]).filter(r=>vis.includes(r.level_id)&&vis.includes(r.other_id));
-  const el=$('#ytblock'); if(!el||!rows.length) return;   // пока ждали, редактор могли перерисовать
-  rows.sort((a,b)=>pos(a.level_id)-pos(b.level_id)||pos(a.other_id)-pos(b.other_id));
-  const entries=manualEntries(String(p.id)), st=rows.map(r=>ytStatus(r,entries)), over=st.filter(s=>s.dim).length;
-  el.innerHTML=`<div class="ytb"><h4>Из описаний YouTube (${rows.length}${over?`, перекрыто ручными: ${over}`:''}). Ручные правки важнее.</h4>${rows.map((r,i)=>
-    `<div class="${st[i].dim?'dim':''}"><div class="cm">${esc(lname(r.level_id))} ${r.verdict==='?'?'сравнивает с':'сложнее'} ${esc(lname(r.other_id))} ${ytText(r,st[i].tag)}</div><div class="q">${esc(r.text)}</div></div>`).join('')}</div>`;
-}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||MAPSEL)){LINK=false;LINKSRC=null;MAPSEL=null;renderPlayers();}});
+
+
 /* ---------- общее ---------- */
 function renderAll(){renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
 /* ---------- кнопки браузера «назад» и «вперёд» ---------- */
@@ -793,7 +983,7 @@ function go(change){
 }
 window.addEventListener('popstate',e=>{         // нажали «назад» или «вперёд»
   const s=e.state; if(!s||!DATA) return;
-  SEL=s.sel; CMT=null; PAIRSRC=null; filterQ='';
+  SEL=s.sel; OPEN=null; filterQ='';
   tab(s.tab); renderOpinions(); renderSummary(); if(s.tab==='pl') renderPlayers();
   window.scrollTo(0,s.y);
 });
@@ -807,7 +997,6 @@ function tab(name){
   $('#t-op').classList.toggle('on',name==='op');
   $('#t-pl').classList.toggle('on',name==='pl');
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PAIRSRC!=null){PAIRSRC=null;renderOpinions();}});
 $('#t-sum').onclick=()=>go(()=>{tab('sum');renderSummary();});
 $('#t-op').onclick=()=>go(()=>{tab('op');renderOpinions();});
 $('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
@@ -840,6 +1029,7 @@ function fillForm(p){
 }
 async function setData(d){
   DATA=d; await fetchOps(); SEL=null; renderAll();
+  ensureYt().then(()=>{MODEL.clear();renderAll();}).catch(()=>{});   // мнения из YouTube подгружаем в фоне
 }
 let polling=false;
 async function poll(){
@@ -874,6 +1064,7 @@ function paintSync(st){
 async function fetchOps(){
   const st=await api('/api/sync'); OPSV=st.version;   // версию читаем до файла: так не пропустим правки, пришедшие между запросами
   OPS=await api('/api/opinions');
+  EVS=(await api('/api/events')).events||{}; EVV++; MODEL.clear();
 }
 const userIdle=()=>{const a=document.activeElement;return dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
 async function syncPoll(){
