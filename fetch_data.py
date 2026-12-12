@@ -375,7 +375,14 @@ def main():
 
     def old_part(lid, part):
         """Если запрос не удался - берём прошлую версию из файла."""
-        return (read_json(os.path.join(DATA, f"levels/{lid}.json"), {}) or {}).get(part, [])
+        recs = (read_json(os.path.join(DATA, f"levels/{lid}.json"), {}) or {}).get(part, [])
+        for r in recs:   # игроки из старых рекордов в этом запуске не регистрировались - вернём их в список
+            key = str(r[0])
+            pc_id = int(key[2:]) if key.startswith("pc") and key[2:].isdigit() else None
+            reg(key, (old_players.get(key) or [None])[0], pc_id)
+        return recs
+
+    old_players = read_json(os.path.join(DATA, "players.json"), {}) or {}
 
     rec_pc, rec_gl = {}, {}
     log("Рекорды Pointercrate...")
@@ -427,6 +434,8 @@ def main():
     def player_num(key):
         if key.isdigit():
             return int(key)
+        if key not in out_players:   # неизвестный ключ - пропускаем, а не падаем
+            return None
         pcs = out_players[key][1]
         return -min(pcs) if pcs else None
 
