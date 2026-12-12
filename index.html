@@ -844,12 +844,30 @@ function edgeSvg(e,g,P,pid,rt){
   const lab=[e.k==='q'?'?':'',e.c?'💬':'',g.changed?'⚠':'',e.ok?'✓':''].join('');
   return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx}" y="${my}">${lab}</text>`:''}</g>`;
 }
+// Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
+// Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
+function mapReduce(vis,P){
+  const down=g=>g.eff.k==='gt'&&P.get(g.eff.b).row>P.get(g.eff.a).row;
+  const out=new Map(); for(const g of vis) if(down(g)){ if(!out.has(g.eff.a)) out.set(g.eff.a,[]); out.get(g.eff.a).push(g); }
+  const reach=new Map(), bit=new Map(), implied=new Set();
+  [...P.keys()].forEach((id,i)=>bit.set(id,1n<<BigInt(i)));
+  for(const id of [...P.keys()].sort((x,y)=>P.get(y).row-P.get(x).row)){   // снизу вверх
+    let r=0n;
+    for(const g of (out.get(id)||[]).sort((x,y)=>P.get(x.eff.b).row-P.get(y.eff.b).row)){
+      const b=g.eff.b;
+      if(r&bit.get(b)) implied.add(g); else r|=bit.get(b)|reach.get(b);
+    }
+    reach.set(id,r);
+  }
+  const picked=e=>MAPSEL&&(MAPSEL.kind==='node'?(e.a===MAPSEL.id||e.b===MAPSEL.id):pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b));
+  return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||picked(g.eff));
+}
 function mapSvg(pid){
   const nodes=mapNodes(pid), rows=mapOrder(pid,nodes), byId=new Map(nodes.map(n=>[n.id,n])), P=new Map(), m=model(pid);
   rows.forEach((r,i)=>r.forEach((id,j)=>P.set(id,{x:(j-(r.length-1)/2)*(MW+GAPX),y:i*ROWH,row:i})));
   MAPST[pid]={rows,P};
   let ed='', nd='';
-  const vis=[...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)), R=mapRoutes(vis.map(g=>g.eff),P);
+  const vis=mapReduce([...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)),P), R=mapRoutes(vis.map(g=>g.eff),P);
   for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff));
   MAPST[pid].xs=[...R.values()].map(r=>r.x);
   for(const [id,pt] of P){
