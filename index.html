@@ -1331,15 +1331,16 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=84, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
+const GL=6, PX=MW+2*PAD+GL, LAYV=2;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='';
 try{MAPMODE=localStorage.getItem('pcMapMode')==='free'?'free':'block';}catch(e){}
 const MAPPOS={};
 function loadPos(pid){
-  if(!MAPPOS[pid]){try{MAPPOS[pid]=JSON.parse(localStorage.getItem('pcMap:'+pid));}catch(e){} MAPPOS[pid]??={n:{},k:{}};}
+  if(!MAPPOS[pid]){try{MAPPOS[pid]=JSON.parse(localStorage.getItem('pcMap:'+pid));}catch(e){} if(!MAPPOS[pid]||MAPPOS[pid].v!==LAYV) MAPPOS[pid]={n:{},k:{}};}   // старая раскладка (другая версия) не подходит - кладём заново
   return MAPPOS[pid];
 }
 function savePos(pid){
-  const st=MAPST[pid], S={n:{},k:{}};
+  const st=MAPST[pid], S={n:{},k:{},v:LAYV};
   for(const c of st.comps) for(const id of c.ids){const q=st.P.get(id);S.n[id]=[Math.round(q.x),Math.round(q.y)];S.k[id]=c.sig;}
   MAPPOS[pid]=S; try{localStorage.setItem('pcMap:'+pid,JSON.stringify(S));}catch(e){}
 }
@@ -1348,37 +1349,46 @@ function boxOf(ids,P){   // рамка вокруг уровней
   for(const id of ids){const q=P.get(id);x0=Math.min(x0,q.x-MW/2);x1=Math.max(x1,q.x+MW/2);y0=Math.min(y0,q.y-MH/2);y1=Math.max(y1,q.y+MH/2);}
   return {x0:x0-PAD,x1:x1+PAD,y0:y0-PAD,y1:y1+PAD};
 }
-// свободное место для рамки w×h. want={x,y} - как можно ближе к точке; без want - самое высокое и ближе к центру (куча)
-function freeSpot(boxes,w,h,W,want){
-  const ys=new Set([want?want.y:0]);
-  for(const b of boxes){ys.add(b.y1+GAP); if(want) ys.add(b.y0-GAP-h);}
-  let best=null, score=Infinity;
-  for(const y of [...ys].sort((a,b)=>a-b)){
-    if(!want&&y<0) continue;
-    const busy=boxes.filter(b=>b.y0<y+h+GAP&&b.y1>y-GAP).map(b=>[b.x0-GAP,b.x1+GAP]).sort((a,b)=>a[0]-b[0]);
-    const lo=want?-1e7:-W/2, hi=want?1e7:W/2, aim=want?want.x:-w/2;
-    let from=lo;
-    for(const [a,b] of [...busy,[hi,hi]]){
-      if(a-from>=w){   // между занятыми кусками помещается
-        const x=Math.max(from,Math.min(aim,a-w)), sc=Math.abs(x-aim)+(want?Math.abs(y-want.y):0);
-        if(sc<score){score=sc;best={x,y};}
-      }
-      from=Math.max(from,b);
+// Сетка: рамка по ширине всегда занимает целое число колонок (PX), поэтому блоки стоят ровными рядами без щелей.
+// Занятость хранится по колонкам: списком отрезков по высоте. Ищем самое высокое свободное место ближе к центру;
+// want={x,y} - как можно ближе к этой точке (когда блоки соединили).
+function packSpot(occ,x0g,NC,wc,h,want){
+  const cols=want?(()=>{const c=Math.floor((want.x-x0g)/PX+.5);return Array.from({length:17},(_,i)=>c-8+i);})():Array.from({length:NC-wc+1},(_,i)=>i);
+  let best=null;
+  for(const c0 of cols){
+    const ys=new Set([want?want.y:0]);
+    for(let c=c0;c<c0+wc;c++) for(const [,z] of occ.get(c)||[]) ys.add(z+GL);
+    const x=x0g+c0*PX, cx=x+(wc*PX-GL)/2;
+    for(const y of [...ys].sort((p,q)=>p-q)){
+      if(!want&&y<0) continue;
+      let ok=true;
+      for(let c=c0;c<c0+wc&&ok;c++) for(const [p,z] of occ.get(c)||[]) if(p<y+h+GL&&z>y-GL){ok=false;break;}
+      if(!ok) continue;
+      const sc=want?Math.abs(x-want.x)+Math.abs(y-want.y):y*1e4+Math.abs(cx);
+      if(!best||sc<best.sc) best={x,y,sc};
+      if(!want) break;   // выше всего это первое свободное, ниже искать незачем
     }
-    if(best&&!want) return best;
   }
-  return best||{x:-w/2,y:Math.max(0,...boxes.map(b=>b.y1+GAP))};
+  return best||{x:x0g,y:Math.max(0,...[...occ.values()].flat().map(i=>i[1]+GL))};
 }
-// раскладка одного связного куска: этажи по цепочке мнений, середина в x=0
+// раскладка одного связного куска: этажи по цепочке мнений, середина в x=0.
+// Уровень, над которым никого нет в цепочке, стоит не на самом верху, а на 1 этаж выше своего ближайшего нижнего.
+// Ширина рамки подгоняется под целое число колонок сетки, чтобы блоки стыковались край в край.
 function layBlock(units){
   const depth=new Map(), rows=[], L=new Map();
-  for(const u of units){const d=Math.max(0,...u.preds.map(v=>depth.get(v)+1));depth.set(u,d);(rows[d]??=[]).push(u);}
-  rows.forEach((row,d)=>{
+  const dep=u=>{if(!depth.has(u)) depth.set(u,Math.max(0,...u.preds.map(v=>dep(v)+1))); return depth.get(u);};
+  units.forEach(dep);
+  for(const u of [...units].sort((a,b)=>depth.get(b)-depth.get(a))) if(u.succs.length) depth.set(u,Math.min(...u.succs.map(v=>depth.get(v)))-1);
+  for(const u of units) (rows[depth.get(u)]??=[]).push(u);
+  const cnt=r=>(r||[]).reduce((s,u)=>s+u.ids.length,0), cmax=Math.max(1,...rows.map(cnt));
+  const wc=Math.max(1,Math.ceil((cmax*(MW+GAPX)-GAPX+2*PAD+GL)/PX)), sx=cmax>1?(wc*PX-GL-2*PAD-MW)/(cmax-1):0;
+  for(let d=0;d<rows.length;d++){
+    const row=rows[d]; if(!row) continue;
     const under=u=>u.preds.length?u.preds.reduce((s,v)=>s+L.get(v.ids[0]).x,0)/u.preds.length:0;   // ближе к «родителям»
     row.sort((a,b)=>under(a)-under(b)||a.pos-b.pos);
     const ids=row.flatMap(u=>u.ids);
-    ids.forEach((id,j)=>L.set(id,{x:(j-(ids.length-1)/2)*(MW+GAPX),y:d*STEP}));
-  });
+    ids.forEach((id,j)=>L.set(id,{x:Math.round((j-(ids.length-1)/2)*sx),y:d*STEP}));
+  }
   return L;
 }
 // позиции всех уровней игрока: сохранённые, а для новых и объединившихся блоков - заново
@@ -1405,7 +1415,12 @@ function mapLayout(pid,nodes,pairs){
     if(hit) fresh.push(c); else boxes.push(boxOf(c.ids,P));
   }
   const lay=fresh.map(c=>{const L=layBlock(c.units),b=boxOf(c.ids,L);return {c,L,b,w:b.x1-b.x0,h:b.y1-b.y0};});
-  const W=Math.max(700,...lay.map(o=>o.w),Math.sqrt(lay.reduce((s,o)=>s+(o.w+GAP)*(o.h+GAP),0))*1.5);
+  // сначала крупные блоки (по площади), потом одиночные уровни от сложных к простым: они заполняют всё вокруг без дыр
+  lay.sort((p,q)=>{const mp=p.c.ids.length>1,mq=q.c.ids.length>1; return mp!==mq?(mp?-1:1):mp?q.w*q.h-p.w*p.h:0;});
+  const area=lay.reduce((s,o)=>s+(o.w+GL)*(o.h+GL),0);
+  const NC=Math.max(1,...lay.map(o=>Math.round((o.w+GL)/PX)),Math.ceil(Math.sqrt(area)*1.5/PX)), x0g=-NC*PX/2;
+  const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g)/PX);c<=Math.floor((r.x1-1e-6-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
+  boxes.forEach(occAdd);
   for(const o of lay){
     const old=o.c.ids.filter(id=>S.n[id]); let want=null;
     if(old.length){   // блоки соединили: ставим рядом с самым большим из прежних
@@ -1413,9 +1428,9 @@ function mapLayout(pid,nodes,pairs){
       const big=Object.keys(n).sort((a,b)=>n[b]-n[a])[0], q=boxOf(old.filter(id=>S.k[id]===big),new Map(old.map(id=>[id,{x:S.n[id][0],y:S.n[id][1]}])));
       want={x:(q.x0+q.x1-o.w)/2,y:q.y0};
     }
-    const at=freeSpot(boxes,o.w,o.h,W,want);
+    const at=packSpot(occ,x0g,NC,Math.round((o.w+GL)/PX),o.h,want);
     for(const [id,q] of o.L) put(id,q.x+at.x-o.b.x0,q.y+at.y-o.b.y0);
-    boxes.push(boxOf(o.c.ids,P));
+    const fb=boxOf(o.c.ids,P); boxes.push(fb); occAdd(fb);
   }
   return {units,comps,P};
 }
@@ -1607,6 +1622,45 @@ function bindMap(pid,player){
     if(!line){line=document.createElementNS('http://www.w3.org/2000/svg','line');line.id='draft';g.appendChild(line);}
     Object.entries({x1:A.x+ax,y1:A.y+ay,x2:end.x,y2:end.y}).forEach(([k,v])=>line.setAttribute(k,v));
   });
+  // Нельзя заезжать на другие блоки и уровни; рамка при приближении к соседям прилипает краем (с щелью GL).
+  // Возвращает поправленный сдвиг (dx,dy).
+  const fit=(dx,dy)=>{
+    const comp=st.comps.find(c=>c.ids.includes(d.ids[0])), unit=!!d.u;
+    const others=st.comps.filter(c=>c!==comp).map(c=>boxOf(c.ids,st.P)), mates=comp.ids.filter(i=>!d.from.has(i));
+    const posAt=(id,x,y)=>{const q=d.from.get(id);return q?{x:q.x+x,y:q.y+y}:st.P.get(id);};
+    const bbox=(x,y)=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(const id of comp.ids){const q=posAt(id,x,y);x0=Math.min(x0,q.x-MW/2);x1=Math.max(x1,q.x+MW/2);y0=Math.min(y0,q.y-MH/2);y1=Math.max(y1,q.y+MH/2);}return {x0:x0-PAD,x1:x1+PAD,y0:y0-PAD,y1:y1+PAD};};
+    const clear=(x,y)=>{   // сдвиг, при котором ничего не накладывается (или null, если не вышло)
+      for(let it=0;it<12;it++){
+        let fix=null;
+        if(unit) for(const id of d.ids){   // уровень не наезжает на соседние уровни этого же блока
+          const a=posAt(id,x,y);
+          for(const sId of mates){const b=st.P.get(sId); if(Math.abs(a.x-b.x)<MW+10&&Math.abs(a.y-b.y)<MH+10){const r=b.x+MW+10-a.x,l=b.x-MW-10-a.x;fix=[Math.abs(r)<Math.abs(l)?r:l,0];break;}}
+          if(fix) break;
+        }
+        if(!fix){
+          const R=bbox(x,y);
+          for(const O of others) if(R.x0<O.x1+GL&&R.x1>O.x0-GL&&R.y0<O.y1+GL&&R.y1>O.y0-GL){
+            const c=[[O.x0-GL-R.x1,0],[O.x1+GL-R.x0,0],[0,O.y0-GL-R.y1],[0,O.y1+GL-R.y0]].filter(v=>!unit||v[1]===0).sort((p,q)=>Math.abs(p[0]+p[1])-Math.abs(q[0]+q[1]))[0];
+            fix=c; break;
+          }
+        }
+        if(!fix) return [x,y];
+        x+=fix[0]; y+=fix[1];
+      }
+      return null;
+    };
+    let r=clear(dx,dy)||d.last||[0,0];
+    if(!unit){   // прилипание краёв к соседним рамкам
+      const R=bbox(r[0],r[1]), thr=10/V.k; let bx=null, by=null;
+      for(const O of others){
+        const ny=R.y0<O.y1+GL+thr&&R.y1>O.y0-GL-thr, nx=R.x0<O.x1+GL+thr&&R.x1>O.x0-GL-thr;
+        if(ny) for(const v of [O.x1+GL-R.x0,O.x0-GL-R.x1,O.x0-R.x0,O.x1-R.x1]) if(Math.abs(v)<=thr&&(bx===null||Math.abs(v)<Math.abs(bx))) bx=v;
+        if(nx) for(const v of [O.y1+GL-R.y0,O.y0-GL-R.y1,O.y0-R.y0,O.y1-R.y1]) if(Math.abs(v)<=thr&&(by===null||Math.abs(v)<Math.abs(by))) by=v;
+      }
+      if(bx!==null||by!==null){const t=clear(r[0]+(bx||0),r[1]+(by||0)); if(t&&Math.abs(t[0]-r[0]-(bx||0))<.01&&Math.abs(t[1]-r[1]-(by||0))<.01) r=t;}
+    }
+    d.last=r; return r;
+  };
   // двигаем кусок равных (с ограничениями по высоте) или весь блок за рамку (без ограничений)
   const moveTo=e=>{
     let dx=(e.clientX-d.sx)/V.k, dy=(e.clientY-d.sy)/V.k, snap=null;
@@ -1619,6 +1673,7 @@ function bindMap(pid,player){
       for(const v of st.units) if(v!==d.u&&Math.abs(at(v)-y)<=SNAP&&at(v)>=lo&&at(v)<=hi&&(snap===null||Math.abs(at(v)-y)<Math.abs(snap-y))) snap=at(v);
       dy=(snap??y)-y0;
     }
+    [dx,dy]=fit(dx,dy);
     for(const [id,q] of d.from) st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});
     g.innerHTML=mapDraw(pid);
     if(snap!==null){const B=mapBounds(pid);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${B.x0}" x2="${B.x1}" y1="${snap}" y2="${snap}"/>`);}
