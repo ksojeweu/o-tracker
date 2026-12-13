@@ -318,6 +318,15 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .cal-t{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 6px}
 .pp .need{border-color:var(--warn)!important;outline:1px solid var(--warn)}
 .plrow:empty{display:none}
+#tab-pl .modes{display:inline-flex}
+#tab-pl .modes button{border-radius:0}
+#tab-pl .modes button+button{border-left:0}
+#tab-pl .modes button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+#mz-find{width:240px;padding:3px 8px!important;border-radius:4px!important}
+.map .frame{fill:color-mix(in srgb,var(--fg) 3%,transparent);stroke:var(--line);cursor:move}
+.map .mn{cursor:grab}
+.map .mn.found rect{stroke:var(--warn);stroke-width:3}
+.map .snap{stroke:var(--acc);stroke-width:1;stroke-dasharray:4 4;pointer-events:none}
 </style></head>
 <body>
 <header>
@@ -659,6 +668,11 @@ function remember(list,quiet){
 function undo(){
   const step=UNDO.pop(), st=$('#status');
   if(!step){st.textContent='отменять нечего';return;}
+  if(step.pos){   // отменяем перемещение на карте
+    MAPPOS[step.pid]=step.pos; try{localStorage.setItem('pcMap:'+step.pid,JSON.stringify(step.pos));}catch(e){}
+    if(TAB==='pl') renderPlayers();
+    st.textContent='отменено'; return;
+  }
   undoing=true;
   // нового события раньше не было: помечаем удалённым, чтобы удаление дошло и до GitHub
   putEvs(step.map(x=>x.prev?{...x.prev}:{...EVS[x.id],off:true,del:true}));
@@ -1276,10 +1290,10 @@ function mapNodes(pid){
   for(const [l,pc,v] of (PLV[pid]||[])) seen.set(l,{id:l,pct:pc,video:v,own:true});
   return [...seen.values()].map(n=>{const c=CAT&&CAT[n.id];return {...n,name:c?c[0]:'уровень '+n.id,pos:c&&c[1]!=null?c[1]:1e9};});
 }
-// Порядок уровней сверху вниз: по позиции в листе, но так, чтобы выполнялись мнения «a сложнее b» (топологическая сортировка).
-// Равные уровни стоят в одной строке. Возвращает строки: [[id, ...], ...]
+// Куски равных уровней (двигаются вместе, стоят рядом) и порядок «кто сложнее», по которому их нельзя менять местами.
+// Возвращает куски сверху вниз: {ids, pos, preds: кто обязан быть выше, succs: кто ниже}
 // Противоречивые мнения уже отсеяны при разборе (solve), поэтому кругов здесь нет.
-function mapOrder(pid,nodes){
+function mapUnits(pid,nodes){
   const m=model(pid), ids=new Set(nodes.map(n=>n.id)), rep=new Map(), grp=new Map();
   for(const n of nodes){   // куски равных (равенство может идти и через уровень, которого нет на карте)
     if(rep.has(n.id)) continue;
@@ -1288,69 +1302,128 @@ function mapOrder(pid,nodes){
     for(const x of nodes) if(seen.has(x.id)){rep.set(x.id,n.id);G.ids.push(x);G.pos=Math.min(G.pos,x.pos);}
     grp.set(n.id,G);
   }
-  const out=new Map(), indeg=new Map(), acc=[];
-  for(const k of grp.keys()){out.set(k,new Set());indeg.set(k,0);}
+  const out=new Map(), indeg=new Map();
+  for(const [k,G] of grp){out.set(k,new Set());indeg.set(k,0);G.preds=[];G.succs=[];G.ids.sort((x,y)=>x.pos-y.pos||x.id-y.id);G.ids=G.ids.map(n=>n.id);}
   for(const G of grp.values()){   // идём вниз по мнениям до ближайших уровней, которые есть на карте
-    const st=G.ids.map(n=>[n.id,null]), seen=new Set(G.ids.map(n=>n.id));
+    const st=G.ids.map(id=>[id,false]), seen=new Set(G.ids);
     while(st.length){
-      const [x,first]=st.pop();
+      const [x,hard]=st.pop();
       for(const {to,e} of m.all.adj.get(x)||[]){
-        const f=first||(e.k==='gt'?e:null), to_=rep.get(to);
-        if(f&&ids.has(to)&&to_!==G.key){
-          if(!out.get(G.key).has(to_)){out.get(G.key).add(to_);indeg.set(to_,indeg.get(to_)+1);}
-          acc.push({a:G.key,b:to_,mv:(f.s==='y'&&f.vl!==f.b)?'a':'b'});   // кого двигать, если мнение спорит с листом
+        const h=hard||e.k==='gt', k=rep.get(to);
+        if(h&&ids.has(to)&&k!==G.key){
+          if(!out.get(G.key).has(k)){out.get(G.key).add(k);indeg.set(k,indeg.get(k)+1);G.succs.push(grp.get(k));grp.get(k).preds.push(G);}
           continue;
         }
-        if(!seen.has(to)){seen.add(to);st.push([to,f]);}
+        if(!seen.has(to)){seen.add(to);st.push([to,h]);}
       }
     }
   }
-  // ep - позиция для расстановки: если YouTube-мнение «a сложнее b» спорит с листом, поднимаем a к b (а не опускаем b под a)
-  for(const G of grp.values()) G.ep=G.pos;
-  for(let it=0;it<=grp.size;it++){
-    let ch=false;
-    for(const e of acc) if(e.mv==='a'){const A=grp.get(e.a),B=grp.get(e.b); if(A.ep>=B.ep){A.ep=B.ep-0.5;ch=true;}}
-    if(!ch) break;
-  }
-  const cmp=(x,y)=>x.ep-y.ep||x.key-y.key, left=new Set(grp.keys()), rows=[];
+  const left=new Set(grp.keys()), list=[];
   while(left.size){
     let best=null;
-    for(const k of left) if(indeg.get(k)<=0&&(best===null||cmp(grp.get(k),grp.get(best))<0)) best=k;
-    left.delete(best);
-    rows.push(grp.get(best).ids.sort((x,y)=>x.pos-y.pos||x.id-y.id).map(n=>n.id));
+    for(const k of left) if(indeg.get(k)<=0&&(best===null||grp.get(k).pos<grp.get(best).pos)) best=k;
+    if(best===null) break;
+    left.delete(best); list.push(grp.get(best));
     for(const t of out.get(best)) indeg.set(t,indeg.get(t)-1);
   }
-  return rows;
+  return list;
 }
-// Длинные стрелки (не между соседними строками) и стрелки «против порядка» ведём сбоку, каждую по своей дорожке.
-// Дорожку могут делить только стрелки, которые не пересекаются по высоте.
-function mapRoutes(list,P){
-  let half=MW/2; for(const p of P.values()) half=Math.max(half,Math.abs(p.x)+MW/2);
-  const span=e=>{const a=P.get(e.a).row,b=P.get(e.b).row;return [Math.min(a,b),Math.max(a,b)];};
-  const far=list.filter(e=>{const d=P.get(e.b).row-P.get(e.a).row;return Math.abs(d)>1||(e.k==='gt'&&d<0);})
-    .sort((x,y)=>{const a=span(x),b=span(y);return (a[1]-a[0])-(b[1]-b[0])||a[0]-b[0];});   // короткие - ближе к уровням
-  const lanes={'1':[],'-1':[]}, R=new Map(), ports=new Map();
-  for(const e of far){
-    const [lo,hi]=span(e);
-    const free=s=>{let i=0;while((lanes[s][i]||[]).some(([a,b])=>lo<=b&&a<=hi)) i++;return i;};
-    const r=free(1), l=free(-1), side=r<=l?1:-1, lane=side===1?r:l;
-    (lanes[side][lane]??=[]).push([lo,hi]);
-    const rt={side,x:side*(half+24+lane*16)}; R.set(e,rt);
-    for(const [end,me,other] of [['ya',e.a,e.b],['yb',e.b,e.a]]){
-      const k=me+':'+side, up=P.get(other).row<P.get(me).row;
-      if(!ports.has(k)) ports.set(k,[]);
-      ports.get(k).push({rt,end,y:P.get(me).y,ord:up?-1000-lane:1000+lane});
+
+/* ---------- расстановка ---------- */
+const STEP=84, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
+let MAPMODE='block', MAPFIND='';
+try{MAPMODE=localStorage.getItem('pcMapMode')==='free'?'free':'block';}catch(e){}
+const MAPPOS={};
+function loadPos(pid){
+  if(!MAPPOS[pid]){try{MAPPOS[pid]=JSON.parse(localStorage.getItem('pcMap:'+pid));}catch(e){} MAPPOS[pid]??={n:{},k:{}};}
+  return MAPPOS[pid];
+}
+function savePos(pid){
+  const st=MAPST[pid], S={n:{},k:{}};
+  for(const c of st.comps) for(const id of c.ids){const q=st.P.get(id);S.n[id]=[Math.round(q.x),Math.round(q.y)];S.k[id]=c.sig;}
+  MAPPOS[pid]=S; try{localStorage.setItem('pcMap:'+pid,JSON.stringify(S));}catch(e){}
+}
+function boxOf(ids,P){   // рамка вокруг уровней
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const id of ids){const q=P.get(id);x0=Math.min(x0,q.x-MW/2);x1=Math.max(x1,q.x+MW/2);y0=Math.min(y0,q.y-MH/2);y1=Math.max(y1,q.y+MH/2);}
+  return {x0:x0-PAD,x1:x1+PAD,y0:y0-PAD,y1:y1+PAD};
+}
+// свободное место для рамки w×h. want={x,y} - как можно ближе к точке; без want - самое высокое и ближе к центру (куча)
+function freeSpot(boxes,w,h,W,want){
+  const ys=new Set([want?want.y:0]);
+  for(const b of boxes){ys.add(b.y1+GAP); if(want) ys.add(b.y0-GAP-h);}
+  let best=null, score=Infinity;
+  for(const y of [...ys].sort((a,b)=>a-b)){
+    if(!want&&y<0) continue;
+    const busy=boxes.filter(b=>b.y0<y+h+GAP&&b.y1>y-GAP).map(b=>[b.x0-GAP,b.x1+GAP]).sort((a,b)=>a[0]-b[0]);
+    const lo=want?-1e7:-W/2, hi=want?1e7:W/2, aim=want?want.x:-w/2;
+    let from=lo;
+    for(const [a,b] of [...busy,[hi,hi]]){
+      if(a-from>=w){   // между занятыми кусками помещается
+        const x=Math.max(from,Math.min(aim,a-w)), sc=Math.abs(x-aim)+(want?Math.abs(y-want.y):0);
+        if(sc<score){score=sc;best={x,y};}
+      }
+      from=Math.max(from,b);
     }
+    if(best&&!want) return best;
   }
-  // несколько стрелок у одного края уровня - разносим по высоте, чтобы не слипались
-  for(const a of ports.values()){const n=a.length, st=n>1?Math.min(13,(MH-8)/(n-1)):0; a.sort((x,y)=>x.ord-y.ord).forEach((q,i)=>q.rt[q.end]=q.y+(i-(n-1)/2)*st);}
-  return R;
+  return best||{x:-w/2,y:Math.max(0,...boxes.map(b=>b.y1+GAP))};
+}
+// раскладка одного связного куска: этажи по цепочке мнений, середина в x=0
+function layBlock(units){
+  const depth=new Map(), rows=[], L=new Map();
+  for(const u of units){const d=Math.max(0,...u.preds.map(v=>depth.get(v)+1));depth.set(u,d);(rows[d]??=[]).push(u);}
+  rows.forEach((row,d)=>{
+    const under=u=>u.preds.length?u.preds.reduce((s,v)=>s+L.get(v.ids[0]).x,0)/u.preds.length:0;   // ближе к «родителям»
+    row.sort((a,b)=>under(a)-under(b)||a.pos-b.pos);
+    const ids=row.flatMap(u=>u.ids);
+    ids.forEach((id,j)=>L.set(id,{x:(j-(ids.length-1)/2)*(MW+GAPX),y:d*STEP}));
+  });
+  return L;
+}
+// позиции всех уровней игрока: сохранённые, а для новых и объединившихся блоков - заново
+function mapLayout(pid,nodes,pairs){
+  const units=mapUnits(pid,nodes), of=new Map(units.flatMap(u=>u.ids.map(id=>[id,u])));
+  const up=new Map(units.map(u=>[u,u])), root=u=>{while(up.get(u)!==u){up.set(u,up.get(up.get(u)));u=up.get(u);}return u;};
+  for(const u of units) for(const v of u.succs) up.set(root(v),root(u));
+  for(const g of pairs) up.set(root(of.get(g.eff.b)),root(of.get(g.eff.a)));   // любая линия объединяет блоки
+  const by=new Map();
+  for(const u of units){const r=root(u);if(!by.has(r))by.set(r,{units:[],ids:[],pos:Infinity});const c=by.get(r);c.units.push(u);c.ids.push(...u.ids);c.pos=Math.min(c.pos,u.pos);}
+  const comps=[...by.values()].sort((a,b)=>a.pos-b.pos), S=loadPos(pid), P=new Map(), boxes=[], fresh=[];
+  const put=(id,x,y)=>P.set(id,{x,y,row:y});
+  for(const c of comps){
+    c.sig=Math.min(...c.ids)+'.'+c.ids.length;
+    if(!c.ids.every(id=>S.n[id])||new Set(c.ids.map(id=>S.k[id])).size>1){fresh.push(c);continue;}
+    let moved=false;
+    for(const u of c.units){   // сверху вниз: если мнения изменились, опускаем нарушителей
+      const old=u.ids.map(id=>S.n[id]);
+      const y=Math.max(...old.map(q=>q[1]),...u.preds.map(v=>P.get(v.ids[0]).y+MINDY));
+      const cx=old.reduce((s,q)=>s+q[0],0)/old.length;
+      u.ids.forEach((id,j)=>{const x=cx+(j-(u.ids.length-1)/2)*(MW+GAPX);put(id,x,y);if(Math.abs(x-S.n[id][0])>1||Math.abs(y-S.n[id][1])>1)moved=true;});
+    }
+    const hit=moved&&c.ids.some((a,i)=>c.ids.slice(i+1).some(b=>Math.abs(P.get(a).x-P.get(b).x)<MW&&Math.abs(P.get(a).y-P.get(b).y)<MH));
+    if(hit) fresh.push(c); else boxes.push(boxOf(c.ids,P));
+  }
+  const lay=fresh.map(c=>{const L=layBlock(c.units),b=boxOf(c.ids,L);return {c,L,b,w:b.x1-b.x0,h:b.y1-b.y0};});
+  const W=Math.max(700,...lay.map(o=>o.w),Math.sqrt(lay.reduce((s,o)=>s+(o.w+GAP)*(o.h+GAP),0))*1.5);
+  for(const o of lay){
+    const old=o.c.ids.filter(id=>S.n[id]); let want=null;
+    if(old.length){   // блоки соединили: ставим рядом с самым большим из прежних
+      const n={};old.forEach(id=>n[S.k[id]]=(n[S.k[id]]||0)+1);
+      const big=Object.keys(n).sort((a,b)=>n[b]-n[a])[0], q=boxOf(old.filter(id=>S.k[id]===big),new Map(old.map(id=>[id,{x:S.n[id][0],y:S.n[id][1]}])));
+      want={x:(q.x0+q.x1-o.w)/2,y:q.y0};
+    }
+    const at=freeSpot(boxes,o.w,o.h,W,want);
+    for(const [id,q] of o.L) put(id,q.x+at.x-o.b.x0,q.y+at.y-o.b.y0);
+    boxes.push(boxOf(o.c.ids,P));
+  }
+  return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
-function mapVports(list,P,R){
+function mapVports(list,P){
   const g=new Map(), out=new Map();
   for(const e of list){
-    if(R.get(e)) continue; const A=P.get(e.a), B=P.get(e.b);
+    const A=P.get(e.a), B=P.get(e.b);
     if(A.y===B.y) continue;
     const up=A.y<B.y?e.a:e.b, dn=up===e.a?e.b:e.a;
     for(const [id,side,oth] of [[up,'b',dn],[dn,'t',up]]){
@@ -1363,18 +1436,13 @@ function mapVports(list,P,R){
   }
   return out;
 }
-function edgeSvg(e,g,P,pid,rt,vo){
+function edgeSvg(e,g,P,vo){
   vo=vo||{u:0,d:0};
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.virtual?'yt':'un')];
   if(g.bad) cls.push('bad');
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
-  if(rt){   // обход сбоку: от края a по дорожке к краю b
-    const s=rt.side, x1=A.x+s*MW/2, x2=B.x+s*MW/2, X=rt.x, v=rt.yb>rt.ya?1:-1, c=Math.min(8,Math.abs(rt.yb-rt.ya)/2);
-    d=`M${x1} ${rt.ya} L${X-s*c} ${rt.ya} Q${X} ${rt.ya} ${X} ${rt.ya+v*c} L${X} ${rt.yb-v*c} Q${X} ${rt.yb} ${X-s*c} ${rt.yb} L${x2} ${rt.yb}`;
-    mx=X; my=(rt.ya+rt.yb)/2;
-    if(e.k==='gt'&&B.y<A.y) cls.push('bad');
-  }else if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
+  if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
     if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x+vo.u,xb=B.x+vo.d;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;}
     else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
     else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
@@ -1404,39 +1472,42 @@ function mapReduce(vis,P){
   return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||g.bad||picked(g.eff));
 }
 function mapSvg(pid){
-  const nodes=mapNodes(pid), rows=mapOrder(pid,nodes), byId=new Map(nodes.map(n=>[n.id,n])), P=new Map(), m=model(pid);
-  rows.forEach((r,i)=>r.forEach((id,j)=>P.set(id,{x:(j-(r.length-1)/2)*(MW+GAPX),y:i*ROWH,row:i})));
-  MAPST[pid]={rows,P};
+  const nodes=mapNodes(pid), ids=new Set(nodes.map(n=>n.id)), m=model(pid);
+  const pairs=[...m.pairs.values()].filter(g=>g.eff&&ids.has(g.eff.a)&&ids.has(g.eff.b));
+  MAPST[pid]={...mapLayout(pid,nodes,pairs),nodes,pairs};
+  savePos(pid);
+  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
+}
+function mapDraw(pid){
+  const {P,comps,units,nodes,pairs}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
   let ed='', nd='';
-  for(const [i,r] of rows.entries()){   // «шпажка» на каждую строку сложности: уровни нанизаны на неё серединами
-    const xs=r.map(id=>P.get(id).x), y=i*ROWH;
-    ed+=`<line class="sk" x1="${Math.min(...xs)-MW/2-SKW}" x2="${Math.max(...xs)+MW/2+SKW}" y1="${y}" y2="${y}"/>`;
-  }
-  const vis=mapReduce([...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)),P), R=mapRoutes(vis.map(g=>g.eff),P), VO=mapVports(vis.map(g=>g.eff),P,R);
-  for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff),VO.get(g.eff));
-  MAPST[pid].xs=[...R.values()].map(r=>r.x);
+  if(MAPMODE==='block') comps.forEach((c,i)=>{const b=boxOf(c.ids,P);ed+=`<rect class="frame" data-c="${i}" x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" rx="4"/>`;});
+  for(const u of units) if(u.ids.length>1){const a=P.get(u.ids[0]),z=P.get(u.ids[u.ids.length-1]);ed+=`<line class="sk" x1="${a.x}" x2="${z.x}" y1="${a.y}" y2="${a.y}"/>`;}
+  const vis=mapReduce(pairs,P), VO=mapVports(vis.map(g=>g.eff),P);
+  for(const g of vis) ed+=edgeSvg(g.eff,g,P,VO.get(g.eff));
   for(const [id,pt] of P){
     const n=byId.get(id), sel=MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id;
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
     nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="21">${esc(trunc(label,n.pct!=null&&n.pct<100?19:24))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
-  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${ed}${nd}</g>`;
+  return ed+nd;
 }
 // точки для связей: смещение от середины блока. Верх с низом - «сложнее», левая с правой - «равны»
 const PORTS={t:[0,-MH/2],b:[0,MH/2],l:[-MW/2,0],r:[MW/2,0]}, OPP={t:'b',b:'t',l:'r',r:'l'};
-const SKW=14;   // на сколько «шпажка» выступает за уровни по бокам
 function mapBounds(pid){   // границы содержимого карты
-  const st=MAPST[pid]; if(!st||!st.P.size) return null;
-  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  for(const p of st.P.values()){x0=Math.min(x0,p.x-MW/2-SKW);x1=Math.max(x1,p.x+MW/2+SKW);y0=Math.min(y0,p.y-MH/2);y1=Math.max(y1,p.y+MH/2);}
-  for(const x of st.xs||[]){x0=Math.min(x0,x-10);x1=Math.max(x1,x+10);}
-  return {x0,x1,y0,y1};
+  const st=MAPST[pid]; return st&&st.P.size?boxOf([...st.P.keys()],st.P):null;
 }
 function fitView(pid,w,h){
   const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
   const {x0,x1,y0,y1}=mapBounds(pid);
   const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-40)/(y1-y0))*1.0);
   return {k,tx:w/2-((x0+x1)/2)*k,ty:20-y0*k};
+}
+// начальный вид: большую карту не ужимаем до нечитаемой, а показываем её верх
+function startView(pid,w,h){
+  const v=fitView(pid,w,h), B=mapBounds(pid);
+  if(!B||v.k>=.6) return v;
+  return {k:.6,tx:w/2-(B.x0+B.x1)/2*.6,ty:20-B.y0*.6};
 }
 function nodePanel(pid,id){
   const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
@@ -1454,7 +1525,7 @@ function nodePanel(pid,id){
       <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br><span class="mut">${srcT(e)} · ${esc(fmtD(e.d))}${g.changed||g.bad?' · ⚠':''}</span></div></div>`;}).join('')||'<div class="mut">пока нет</div>'}
     <div class="toolbar"><button data-nd="rm">${m.rm.has(id)?'Вернуть рекорд':'Убрать рекорд (не засчитывать)'}</button></div></div>`;
 }
-const MAPHELP='Чтобы добавить мнение, потяните за точку на блоке к другому блоку. Верх и низ — «сложнее» (кто выше, тот сложнее), бока — «равны». Нажмите на уровень или линию, чтобы открыть панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, перетаскивание — сдвиг.';
+const MAPHELP='Выше — сложнее, равные стоят рядом; высота без линий ничего не значит. Потяните за уровень, чтобы передвинуть (выше более сложного не поднять), в режиме «Блоки» за рамку двигается весь блок. За точку на уровне — новое мнение: верх и низ «сложнее», бока «равны». Клик — панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, фон — сдвиг.';
 let HELPOPEN=false;
 function mapSide(pid){
   if(!MAPSEL) return '';
@@ -1479,7 +1550,7 @@ function linkDrop(pid,from,side,to){
 }
 function bindMap(pid,player){
   const svg=$('#mapsvg'); if(!svg) return;
-  const g=$('#mapg'), st=MAPST[pid], V=MAPV[pid]??=fitView(pid,svg.clientWidth||900,svg.clientHeight||560);
+  const g=$('#mapg'), st=MAPST[pid], V=MAPV[pid]??=startView(pid,svg.clientWidth||900,svg.clientHeight||560);
   // края карты: нельзя уехать от содержимого и бесконечно менять масштаб
   const apply=()=>{
     const W=svg.clientWidth||900, H=svg.clientHeight||560, B=mapBounds(pid), pad=40;
@@ -1508,8 +1579,12 @@ function bindMap(pid,player){
   svg.addEventListener('pointerdown',e=>{
     if(e.button) return;
     const port=e.target.closest('.port'), n=e.target.closest('.mn'), ed=e.target.closest('.me');
+    const fr=e.target.closest('.frame');
     if(port){d={t:'link',id:+n.dataset.id,side:port.dataset.side,to:null};svg.classList.add('linking');}
-    else d={t:'pan',ed,node:n?+n.dataset.id:null,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};
+    else if(n||fr){
+      const id=n?+n.dataset.id:null, u=n?st.units.find(u=>u.ids.includes(id)):null, ids=u?u.ids:st.comps[+fr.dataset.c].ids;
+      d={t:'move',node:id,u,ids,sx:e.clientX,sy:e.clientY,moved:false,from:new Map(ids.map(i=>[i,{...st.P.get(i)}]))};
+    }else d={t:'pan',ed,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};
     try{svg.setPointerCapture(e.pointerId);}catch(_){}
   });
   svg.addEventListener('pointermove',e=>{
@@ -1519,6 +1594,7 @@ function bindMap(pid,player){
       if(!d.moved&&Math.hypot(dx,dy)<5) return;
       d.moved=true;V.tx=d.tx+dx;V.ty=d.ty+dy;apply();return;
     }
+    if(d.t==='move'){moveTo(e);return;}
     const p=toMap(e), A=st.P.get(d.id), [ax,ay]=PORTS[d.side];
     d.to=nodeAt(p,d.id);
     g.querySelector('.port.hot')?.classList.remove('hot');
@@ -1531,17 +1607,40 @@ function bindMap(pid,player){
     if(!line){line=document.createElementNS('http://www.w3.org/2000/svg','line');line.id='draft';g.appendChild(line);}
     Object.entries({x1:A.x+ax,y1:A.y+ay,x2:end.x,y2:end.y}).forEach(([k,v])=>line.setAttribute(k,v));
   });
+  // двигаем кусок равных (с ограничениями по высоте) или весь блок за рамку (без ограничений)
+  const moveTo=e=>{
+    let dx=(e.clientX-d.sx)/V.k, dy=(e.clientY-d.sy)/V.k, snap=null;
+    if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<5) return;
+    d.moved=true; LASTEDIT=Date.now();
+    if(d.u){
+      const y0=d.from.get(d.ids[0]).y, at=v=>st.P.get(v.ids[0]).y;
+      const lo=Math.max(-1e9,...d.u.preds.map(v=>at(v)+MINDY)), hi=Math.min(1e9,...d.u.succs.map(v=>at(v)-MINDY));
+      let y=Math.max(lo,Math.min(hi,y0+dy));
+      for(const v of st.units) if(v!==d.u&&Math.abs(at(v)-y)<=SNAP&&at(v)>=lo&&at(v)<=hi&&(snap===null||Math.abs(at(v)-y)<Math.abs(snap-y))) snap=at(v);
+      dy=(snap??y)-y0;
+    }
+    for(const [id,q] of d.from) st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});
+    g.innerHTML=mapDraw(pid);
+    if(snap!==null){const B=mapBounds(pid);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${B.x0}" x2="${B.x1}" y1="${snap}" y2="${snap}"/>`);}
+  };
+  const revert=q=>{for(const [id,o] of q.from) st.P.set(id,o);g.innerHTML=mapDraw(pid);};
   svg.addEventListener('pointerup',()=>{
     if(!d) return; const q=d; d=null; endLink();
     if(q.t==='link'){if(q.to!=null) linkDrop(pid,q.id,q.side,q.to);}
+    else if(q.t==='move'&&q.moved){
+      UNDO.push({pid,pos:JSON.parse(JSON.stringify(loadPos(pid)))});
+      savePos(pid); g.innerHTML=mapDraw(pid); apply();
+    }
     else if(!q.moved){
       if(q.node!=null) nodeClick(pid,q.node);
       else if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};showSel(pid);}
       else if(MAPSEL){MAPSEL=null;showSel(pid);}
     }
   });
-  svg.addEventListener('pointercancel',()=>{d=null;endLink();});
-  svg.cancelLink=()=>{if(!d||d.t!=='link') return false; d=null; endLink(); return true;};
+  const stop=()=>{if(!d||d.t==='pan'){d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
+  svg.addEventListener('pointercancel',stop);
+  svg.cancelLink=stop;   // Esc во время протягивания или перемещения
+  svg.goTo=q=>{V.k=Math.max(V.k,.9);V.tx=(svg.clientWidth||900)/2-q.x*V.k;V.ty=(svg.clientHeight||560)/2-q.y*V.k;apply();};
   const cx=()=>[(svg.clientWidth||900)/2,(svg.clientHeight||560)/2];
   $('#mz-in').onclick=()=>zoom(1.25,...cx()); $('#mz-out').onclick=()=>zoom(0.8,...cx());
   $('#mz-fit').onclick=()=>{Object.assign(V,fitView(pid,svg.clientWidth||900,svg.clientHeight||560));apply();};
@@ -1604,7 +1703,8 @@ async function renderPlayers(){
       const links=(info.gl!=null?plink('https://demonlist.org/profile/'+encodeURIComponent(info.gl),'GL','профиль на Global Demonlist'):'')
         +pcs.map((id,i)=>plink('https://pointercrate.com/demonlist/statsviewer?player='+encodeURIComponent(id),pcs.length>1?'PC '+(i+1):'PC','профиль на Pointercrate')).join('');
       detail=`<div class="plrow"><h3>${esc(info.name)}</h3>${links}<span class="notewrap"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><span class="mut" title="уровней на карте">уровней: ${mapNodes(pid).length}</span></div>
-        <div class="plrow">${listBlock(pid)}</div>
+        <div class="plrow"><span class="modes"><button data-mode="block" class="${MAPMODE==='block'?'on':''}" title="связанные уровни в рамках, рамка двигается целиком">Блоки</button><button data-mode="free" class="${MAPMODE==='free'?'on':''}" title="без рамок">Свободно</button></span>
+          <button id="mz-redo" title="забыть свою расстановку">Разложить заново</button><input type="search" id="mz-find" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">${listBlock(pid)}</div>
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту">вписать</button></div>
           <details class="ovl help" ${HELPOPEN?'open':''}><summary title="как пользоваться картой">?</summary><div>${MAPHELP}</div></details>
@@ -1626,6 +1726,23 @@ async function renderPlayers(){
       bindMap(pid);
       const help=box.querySelector('.help'); help.ontoggle=()=>{HELPOPEN=help.open;};
       bindListBlock(box);
+      box.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{MAPMODE=b.dataset.mode;try{localStorage.setItem('pcMapMode',MAPMODE);}catch(e){} renderPlayers();});
+      $('#mz-redo').onclick=()=>{
+        UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
+        delete MAPV[pid]; renderPlayers();
+      };
+      let hitN=0;
+      const find=step=>{
+        const q=MAPFIND.trim().toLowerCase(), svg=$('#mapsvg'), st=MAPST[pid];
+        svg.querySelectorAll('.found').forEach(x=>x.classList.remove('found'));
+        const hits=q?st.nodes.filter(n=>`#${n.pos} ${n.name}`.toLowerCase().includes(q)).sort((a,b)=>a.pos-b.pos):[];
+        if(!hits.length) return;
+        hitN=(hitN+step)%hits.length;
+        const id=hits[hitN].id; svg.querySelector(`.mn[data-id="${id}"]`).classList.add('found');
+        svg.goTo(st.P.get(id));
+      };
+      $('#mz-find').oninput=e=>{MAPFIND=e.target.value;hitN=0;find(0);};
+      $('#mz-find').onkeydown=e=>{if(e.key==='Enter') find(1);};
       $('#mapside').onclick=e=>{
         if(ppClick(e,()=>{MAPSEL=null;})) return;
         const b=e.target.closest('[data-nd]'); if(!b) return;
