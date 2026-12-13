@@ -185,7 +185,6 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .me .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
 .map .me.yt .ln{stroke-dasharray:3 5;opacity:.85}
-.map .me.q .ln{stroke-dasharray:8 5}
 .map .me.bad .ln{stroke:var(--up)}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
@@ -198,6 +197,13 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .fx .tag text{fill:#1a1a1a;font:600 12px system-ui,sans-serif}
 .map .fx .tag.none rect{fill:var(--mut)}
 .map marker.ok path{fill:#2a9d4a}.map marker.un path,.map marker.yt path{fill:var(--mut)}
+.chip.eq{background:var(--unkbg);color:var(--fg)}
+.srcs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;padding:2px;border:1px solid transparent;border-radius:6px}
+.pp .cmp .srcs label{display:inline-flex;align-items:center;gap:5px;margin:0;padding:2px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px rgba(128,128,128,.7)}
+.pp .need{border-color:var(--up)!important;outline:1px solid var(--up)}
+.pp button:disabled{opacity:.45;cursor:default}
+.modal .pp{border:0;padding:0;margin:0}
 </style></head>
 <body>
 <header>
@@ -334,9 +340,9 @@ document.addEventListener('click',e=>{if(PICK&&e.target!==PICK&&!e.target.closes
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
 
 /* ---------- модель ---------- */
-// Все мнения - события (см. backend.js): EVS = {id: событие}. Событие: {id, p: игрок, k: gt|q|cm|rm|ex, a, b, c: комментарий,
-// d: дата мнения, s: m (вручную) | y (из YouTube), v: ссылка, x: цитата, ok: подтверждено, off: отозвано, t: создано, _t: изменено}.
-// gt - «a сложнее b», q - «a и b не сравниваются», cm - комментарий к уровню a, rm - рекорд на уровне a убран, ex - игрок вычеркнут из цели a.
+// Все мнения - события (см. backend.js): EVS = {id: событие}. Событие: {id, p: игрок, k: gt|eq|cm|rm|ex, a, b, c: комментарий,
+// d: дата и время мнения, from: источник (см. FROM), fromText: пояснение к «другое», s: m (вручную) | y (из YouTube), v: ссылка, x: цитата, ok: подтверждено, off: отозвано, t: создано, _t: изменено}.
+// gt - «a сложнее b», eq - «a и b равны», cm - комментарий к уровню a, rm - рекорд на уровне a убран, ex - игрок вычеркнут из цели a.
 // События не удаляются: отозванное помечается off, поэтому история видна целиком. Мнения из описаний YouTube подмешиваются как «виртуальные».
 let EVS={}, EVV=0, CAT=null, CATSRC=null, YT=null;
 let YTPV=false;   // просмотр: считать все мнения из YouTube принятыми (только на экране, ничего не сохраняется)
@@ -359,24 +365,73 @@ const dname=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id])
 
 function ytEvs(pid){   // мнения из описаний видео -> виртуальные события
   const rows=(YT&&YT.by.get(String(pid)))||[];
-  return rows.map(r=>({id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${r.verdict==='?'?'q':'gt'}`,
-    p:pid,k:r.verdict==='?'?'q':'gt',a:r.level_id,b:r.other_id,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0}));
+  return rows.filter(r=>r.verdict==='harder'||r.verdict==='equal').map(r=>{const k=r.verdict==='equal'?'eq':'gt';
+    return {id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${k}`,
+      p:pid,k,a:r.level_id,b:r.other_id,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0};});
 }
-const verdictOf=e=>e.k==='q'?'?':`${e.a}>${e.b}`;
-// какое из двух мнений о паре действует: ручное важнее автоматического из YouTube, дальше - более свежая дата
-const better=(x,y)=>{
-  const mx=x.s==='m'?1:0, my=y.s==='m'?1:0; if(mx!==my) return mx>my;
-  if((x.d||'')!==(y.d||'')) return (x.d||'')>(y.d||'');
-  return (x.t||0)>(y.t||0);
-};
+const isRel=e=>e.k==='gt'||e.k==='eq';   // мнение о паре уровней (старые «?» сюда не попадают)
+const verdictOf=e=>e.k==='eq'?`${Math.min(e.a,e.b)}=${Math.max(e.a,e.b)}`:`${e.a}>${e.b}`;
+
+/* ---------- ПРИОРИТЕТЫ: все числа только здесь ---------- */
+const PRI={ok:100, manual:90, ytOld:40, ytNew:60};
+// Выведенное по цепочке:
+//   только «сложнее» - сила самого слабого звена;
+//   с равенством: всё ручное - 70, есть хоть одно мнение из YouTube - 30.
+// Из этого следует: прямое мнение уступает цепочке «сложнее» и ручной цепочке, но сильнее цепочки «равенство + YouTube».
+const isHand=e=>e.s==='m'||!!e.ok;   // ручное или лично подтверждённое галочкой
+function priOf(e,range){
+  if(e.ok) return PRI.ok;
+  if(e.s==='m') return PRI.manual;
+  const t=Date.parse(e.d)||range.min;
+  return range.max>range.min?PRI.ytOld+(PRI.ytNew-PRI.ytOld)*(t-range.min)/(range.max-range.min):PRI.ytNew;
+}
+// какое из двух мнений сильнее: приоритет, затем дата и время, затем когда записано
+const cmpEv=(x,y)=>y.pri-x.pri||String(y.d||'').localeCompare(String(x.d||''))||(y.t||0)-(x.t||0)||String(x.id).localeCompare(String(y.id));
+
+/* ---------- граф выводов ---------- */
+// По дуге «a -> b» идём от более сложного (или равного) к более простому (или равному).
+function addArc(G,from,to,e){let l=G.adj.get(from);if(!l)G.adj.set(from,l=[]);l.push({to,e});}
+function addLink(G,e){addArc(G,e.a,e.b,e); if(e.k==='eq') addArc(G,e.b,e.a,e);}
+function dropLink(G,e){for(const k of [e.a,e.b]){const l=G.adj.get(k); if(l) G.adj.set(k,l.filter(x=>x.e!==e));}}
+// цепочка от from до to (список мнений) или null. strict: в цепочке есть хотя бы одно «сложнее»; ok(e): какие мнения можно брать
+function findPath(G,from,to,strict,ok){
+  const start={n:from,gt:false,prev:null,e:null}, seen=new Set([from+':0']), q=[start];
+  for(let i=0;i<q.length;i++){
+    const c=q[i];
+    if(c.n===to&&(!strict||c.gt)&&c.prev){const path=[];for(let x=c;x.prev;x=x.prev)path.push(x.e);return path;}
+    for(const {to:n,e} of G.adj.get(c.n)||[]){
+      if(ok&&!ok(e)) continue;
+      const gt=c.gt||e.k==='gt', key=n+':'+(gt?1:0);
+      if(!seen.has(key)){seen.add(key);q.push({n,gt,prev:c,e});}
+    }
+  }
+  return null;
+}
+// берём мнения от сильных к слабым; противоречащее уже принятым не участвует в выводах (попадает в rejected)
+function solve(list){
+  const G={adj:new Map(),rejected:new Set()};
+  for(const e of list){
+    const against=ok=>e.k==='gt'?findPath(G,e.b,e.a,false,ok):findPath(G,e.a,e.b,true,ok)||findPath(G,e.b,e.a,true,ok);
+    if(against(x=>x.k==='gt')||against(isHand)){G.rejected.add(e.id);continue;}
+    for(let p;(p=against());){   // остались только цепочки «равенство + YouTube»: прямое мнение сильнее, рвём слабое звено
+      const weak=p.reduce((a,b)=>cmpEv(a,b)>0?a:b);
+      dropLink(G,weak); G.rejected.add(weak.id);
+    }
+    addLink(G,e);
+  }
+  return G;
+}
+
 function model(pid){
   let m=MODEL.get(pid); if(m) return m;
   const evs=[], have=new Set();
   for(const e of Object.values(EVS)) if(e.p===pid){evs.push(e);have.add(e.id);}
   for(const e of ytEvs(pid)) if(!have.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
+  const range={min:Infinity,max:-Infinity};   // самое старое и самое новое мнение игрока из YouTube
+  for(const e of evs) if(e.s==='y'&&isRel(e)){const t=Date.parse(e.d); if(t){range.min=Math.min(range.min,t);range.max=Math.max(range.max,t);}}
   const pairs=new Map(), latest=(cur,e)=>!cur||(e._t||0)>(cur._t||0)?e:cur, cmE=new Map(), rmE=new Map(), exE=new Map();
   for(const e of evs){
-    if(e.k==='gt'||e.k==='q'){const k=pkey(e.a,e.b);let g=pairs.get(k);if(!g)pairs.set(k,g={a:Math.min(e.a,e.b),b:Math.max(e.a,e.b),all:[]});g.all.push(e);}
+    if(isRel(e)){const k=pkey(e.a,e.b);let g=pairs.get(k);if(!g)pairs.set(k,g={a:Math.min(e.a,e.b),b:Math.max(e.a,e.b),all:[]});g.all.push({...e,pri:priOf(e,range)});}
     else if(e.k==='cm') cmE.set(e.a,latest(cmE.get(e.a),e));
     else if(e.k==='rm') rmE.set(e.a,latest(rmE.get(e.a),e));
     else if(e.k==='ex') exE.set(e.a,latest(exE.get(e.a),e));
@@ -385,41 +440,37 @@ function model(pid){
   for(const [l,e] of rmE) if(!e.off) rm.add(l);
   for(const [l,e] of exE) if(!e.off) ex.add(l);
   for(const [l,e] of cmE) if(!e.off&&String(e.c||'').trim()) cmt.set(l,e.c);
-  const adjAll=new Map(), adjOk=new Map(), adjPv=new Map(), qAll=new Set(), qOk=new Set(), qPv=new Set();
-  const link=(mp,a,b)=>{if(!mp.has(a))mp.set(a,[]);mp.get(a).push(b);};
-  for(const [k,g] of pairs){
-    g.all.sort((x,y)=>(y.d||'').localeCompare(x.d||'')||(y.t||0)-(x.t||0));   // от новых к старым
-    const live=g.all.filter(e=>!e.off);
-    g.eff=live.reduce((b,e)=>!b||better(e,b)?e:b,null);
+  const eff=[];
+  for(const g of pairs.values()){
+    g.all.sort((x,y)=>String(y.d||'').localeCompare(String(x.d||''))||(y.t||0)-(x.t||0));   // от новых к старым
+    const live=g.all.filter(e=>!e.off).sort(cmpEv);
+    g.eff=live[0]||null;
     g.changed=new Set(live.map(verdictOf)).size>1;   // про пару говорили разное: передумал или врёт
-    const e=g.eff; if(!e) continue;
-    const pv=e.ok||e.s==='y'||e.dr;   // для просмотра: подтверждённое, любое из YouTube или созданное перетаскиванием
-    if(e.k==='q'){qAll.add(k);if(e.ok)qOk.add(k);if(pv)qPv.add(k);}
-    else{link(adjAll,e.a,e.b);if(e.ok)link(adjOk,e.a,e.b);if(pv)link(adjPv,e.a,e.b);}
+    g.twoOk=new Set(live.filter(e=>e.ok).map(verdictOf)).size>1;   // две противоположные галочки
+    const e=g.eff;
+    g.newer=!!(e&&e.ok&&live.some(x=>!x.ok&&verdictOf(x)!==verdictOf(e)&&String(x.d||'')>String(e.d||'')));   // есть новое, не принятое
+    if(e) eff.push(e);
   }
-  m={pairs,cmt,rm,ex,adjAll,adjOk,adjPv,qAll,qOk,qPv}; MODEL.set(pid,m); return m;
+  eff.sort(cmpEv);
+  const all=solve(eff), ok=solve(eff.filter(e=>e.ok)), pv=solve(eff.filter(e=>e.ok||e.s==='y'));
+  for(const g of pairs.values()) g.bad=!!g.eff&&(g.twoOk||all.rejected.has(g.eff.id));
+  m={pairs,cmt,rm,ex,all,ok,pv}; MODEL.set(pid,m); return m;
 }
-function reach(adj,from,to){   // есть ли цепочка «сложнее» от from до to
-  const seen=new Set([from]), st=[from];
-  while(st.length){for(const n of adj.get(st.pop())||[]){if(n===to)return true;if(!seen.has(n)){seen.add(n);st.push(n);}}}
-  return false;
+// отношение уровня L к уровню T по графу: 'up' - L сложнее, 'down' - легче, 'eq' - равны, null - неизвестно
+function relCore(G,T,L){
+  if(findPath(G,L,T,true)) return 'up';
+  if(findPath(G,T,L,true)) return 'down';
+  return findPath(G,L,T,false)?'eq':null;
 }
-// отношение уровня L к цели T по мнениям игрока: 'up' - L сложнее, 'down' - легче, '?' - не сравниваются, null - мнения нет
-function relCore(m,T,L,okOnly){
-  const adj=okOnly==='pv'?m.adjPv:okOnly?m.adjOk:m.adjAll, up=reach(adj,L,T), down=reach(adj,T,L);
-  if(up&&down) return '?';
-  if(up) return 'up'; if(down) return 'down';
-  return (okOnly==='pv'?m.qPv:okOnly?m.qOk:m.qAll).has(pkey(T,L))?'?':null;
-}
-// Итоги: считаются только подтверждённые мнения (✓); неподтверждённые показываются зачёркнутыми, а если мнения нет - берётся порядок листа
+// Итоги: считаются только подтверждённые мнения (✓), остальные показываются зачёркнутыми. Порядок листа не подставляется
+const confRel=(p,l,real)=>relCore(model(p.id)[YTPV&&!real?'pv':'ok'],tid(),l);
 function rel(p,l){
-  const m=model(p.id); if(m.rm.has(l)) return 'x';
-  return relCore(m,tid(),l,YTPV?'pv':true)||relCore(m,tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
+  if(model(p.id).rm.has(l)) return 'x';
+  return confRel(p,l)||relAll(p,l)||'unk';
 }
-// real=true: только настоящие галочки (для вкладки «Мнения»); иначе с учётом просмотра YouTube (для итогов)
-// отношение для вкладки «Мнения»: по всем действующим мнениям (с галочкой и без), иначе порядок листа
-const relAll=(p,l)=>relCore(model(p.id),tid(),l,false)||(dpos(l)<dpos(tid())?'up':'down');
-const isConf=(p,l,real)=>relCore(model(p.id),tid(),l,YTPV&&!real?'pv':true)!==null;
+// отношение по всем мнениям (с галочкой и без)
+const relAll=(p,l)=>relCore(model(p.id).all,tid(),l);
+const isConf=(p,l,real)=>confRel(p,l,real)!==null;
 const isRm=(p,l)=>model(p.id).rm.has(l);
 const isEx=p=>model(p.id).ex.has(tid());
 function getCmt(p,l){
@@ -431,13 +482,13 @@ function badges(p){
   const m=model(p.id), T=tid(); let man=0, conf=0, warn=0;
   for(const l of p.levels){
     const g=m.pairs.get(pkey(T,l)); if(!g||!g.eff) continue;
-    if(g.eff.s==='m') man++; if(g.eff.ok) conf++; if(g.changed) warn++;
+    if(g.eff.s==='m') man++; if(g.eff.ok) conf++; if(g.changed||g.bad) warn++;
   }
   return {man,conf,warn,rm:[...m.rm].filter(l=>p.levels.includes(l)).length};
 }
 
 // --- правки: каждая - новое событие, старые остаются в истории
-const dbCopy=e=>{const {virtual,src,...r}=e;return r;};
+const dbCopy=e=>{const {virtual,src,pri,...r}=e;return r;};
 let evTimer=null, evPending={};
 function flushEvs(){
   const out=evPending; evPending={}; clearTimeout(evTimer); evTimer=null;
@@ -456,15 +507,14 @@ function putEvs(list,quiet){   // quiet: перерисовать только �
   if(quiet) renderSummary(); else renderAll();
 }
 const putEv=(ev,quiet)=>putEvs([ev],quiet);
-function addStmt(pid,{kind,a,b,date,c,v,ok}){   // новое ручное мнение о паре
-  putEv({p:pid,k:kind,a,b,d:/^\d{4}-\d{2}-\d{2}$/.test(date||'')?date:today(),s:'m',...(c&&c.trim()?{c:c.trim()}:{}),...(safeUrl((v||'').trim())?{v:v.trim()}:{}),ok:!!ok});
+function addStmt(pid,{kind,a,b,date,from,fromText,c,v,ok}){   // новое ручное мнение о паре
+  putEv(newStmt(pid,kind,a,b,{date,from,fromText,c,v,ok}));
 }
-function setOk(pid,a,b,on){   // галочка: подтвердить мнение о паре (или снять подтверждение)
+const newStmt=(pid,kind,a,b,{date,from,fromText,c,v,ok})=>({p:pid,k:kind,a,b,d:date,from,...(from==='other'?{fromText:fromText.trim()}:{}),s:'m',
+  ...(c&&c.trim()?{c:c.trim()}:{}),...(safeUrl((v||'').trim())?{v:v.trim()}:{}),ok:!!ok});
+function setOk(pid,a,b,on){   // галочка: подтвердить существующее мнение о паре (или снять подтверждение)
   const g=model(pid).pairs.get(pkey(a,b)), e=g&&g.eff;
-  if(e){putEv({...dbCopy(e),ok:on});return;}
-  if(!on) return;
-  const hi=dpos(a)<=dpos(b)?a:b;   // мнения нет - подтверждаем то, что следует из листа
-  putEv({p:pid,k:'gt',a:hi,b:hi===a?b:a,d:today(),s:'m',ok:true});
+  if(e) putEv({...dbCopy(e),ok:on});
 }
 const setOff=(e,on)=>putEv({...dbCopy(e),off:on});   // отозвать мнение (или вернуть)
 function setCm(pid,l,text){putEv({id:`cm:${pid}:${l}`,p:pid,k:'cm',a:l,c:text,d:today(),s:'m',off:!text.trim()},true);}
@@ -486,8 +536,8 @@ function setNote(p,text){
 async function ensureYt(force){
   if(YT&&!force) return YT;
   const r=await api('/api/ytops'+(force?'?force=1':'')), by=new Map();
-  for(const row of r.rows||[]) if(row.player_id!=null){const k=String(row.player_id); if(!by.has(k)) by.set(k,[]); by.get(k).push(row);}
-  const res={by,note:r.error||r.note||'',n:(r.rows||[]).length};
+  for(const row of r.rows||[]) if(row.player_id!=null&&row.verdict!=='?'){const k=String(row.player_id); if(!by.has(k)) by.set(k,[]); by.get(k).push(row);}
+  const res={by,note:r.error||r.note||'',n:(r.rows||[]).length};   // n - сколько строк в файле, вместе с неясными
   if(res.n){YT=res;MODEL.clear();}   // пустой результат не запоминаем: при следующем открытии попробуем снова
   return res;
 }
@@ -506,8 +556,8 @@ function renderSummary(){
   if(!DATA){box.innerHTML='<p class="hint">Загрузите данные, чтобы увидеть результат.</p>';return;}
   const rows=Object.values(DATA.levels).map(l=>{
     const ps=DATA.players.filter(p=>!isEx(p)&&p.levels.includes(l.id)&&!isRm(p,l.id));
-    const g={up:[],down:[],unk:[]}, off={up:[],down:[],unk:[]};   // off - не подтверждённые
-    for(const p of ps){const r=rel(p,l.id);(isConf(p,l.id)?g:off)[r==='?'?'unk':r].push({id:p.id,name:p.name,url:vurl(p,l.id),prog:progOf(p,l.id),cmt:getCmt(p,l.id),note:getNote(p)});}
+    const g={up:[],down:[],eq:[],unk:[]}, off={up:[],down:[],eq:[],unk:[]};   // off - не подтверждённые; eq (равны) в подсчётах не участвует
+    for(const p of ps){const r=rel(p,l.id);(isConf(p,l.id)||r==='unk'?g:off)[r].push({id:p.id,name:p.name,url:vurl(p,l.id),prog:progOf(p,l.id),cmt:getCmt(p,l.id),note:getNote(p)});}
     return {l,total:g.up.length+g.down.length+g.unk.length,all:ps.length,g,off};
   }).filter(r=>r.all>0);
   // «перевес»: доля мнений «уровень выше целевого» среди тех, у кого мнение есть (неизвестные не считаются)
@@ -521,10 +571,9 @@ function renderSummary(){
   const S={up:0,down:0,unk:0};
   rows.forEach(r=>{S.up+=r.g.up.length;S.down+=r.g.down.length;S.unk+=r.g.unk.length;});
   const T=DATA.target, exN=DATA.players.filter(isEx).length;
-  const tips={up:'считает уровень выше целевого',down:'считает уровень ниже целевого',unk:'мнения нет'};
-  const chips=(r)=>[r.g,r.off].flatMap(g=>['up','down','unk'].flatMap(k=>g[k].sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1)
+  const chips=(r)=>[r.g,r.off].flatMap(g=>['up','down','eq','unk'].flatMap(k=>g[k].sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1)
       .map(x=>{
-        const sym=k==='up'?'↑':k==='down'?'↓':'?';
+        const sym={up:'↑',down:'↓',eq:'=',unk:'?'}[k];
         const body=`${sym} ${esc(x.name)}${pgs(x.prog)}${x.url?' ▶':''}${x.cmt?' 💬':''}${x.note?' 📝':''}`;
         const attr=`class="chip ${k} rec${g===r.off?' off':''}" data-p="${x.id}" data-l="${r.l.id}"`;
         // есть видео - плашка это ссылка (<a>), нет - обычный блок (<span>)
@@ -540,7 +589,7 @@ function renderSummary(){
     if(lo.length) mid.set(lo[0],'ближайший к 50% снизу (меньше 50%)');
   }
   const notes=r=>{
-    const c=[r.g,r.off].flatMap(g=>['up','down','unk'].flatMap(k=>g[k])).filter(x=>x.cmt);
+    const c=[r.g,r.off].flatMap(g=>['up','down','eq','unk'].flatMap(k=>g[k])).filter(x=>x.cmt);
     return c.length?` <small title="${esc(c.map(x=>x.name+': '+x.cmt).join('\n'))}">💬${c.length}</small>`:'';
   };
   box.innerHTML=`
@@ -548,7 +597,7 @@ function renderSummary(){
      ${DATA.only22.on?`Только 2.2+: отсеяно прохождений ${DATA.only22.old}, оставлено без известной даты ${DATA.only22.nodate}.<br>`:''}
      Целевой: <b>#${T.pos} ${esc(T.name)}</b> · диапазон #${DATA.range[0]}–#${DATA.range[1]} ·
      прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
-     <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>?</b> — мнения нет.<br>
+     <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>=</b> — равны (в подсчётах не участвует), <b>?</b> — по мнениям неизвестно.<br>
      ${YTPV?'<b>Просмотр: все мнения из YouTube показаны как принятые, на самом деле они не подтверждены и ничего не сохранено.</b><br>':''}
      <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой во вкладке «Мнения» и не считаются.<br>
      Сортировка: сверху уровни, которые чаще «побеждают» целевой (доля ↑ среди ↑ и ↓), снизу — которые чаще проигрывают; ${SORT==='pos'?'при равной доле — по позиции в листе (выше тот, что ближе к топу)':'при равной доле выше тот, у кого больше мнений (6:3 выше 4:2)'}; уровни без единого мнения — в самом низу.<br>
@@ -621,51 +670,103 @@ function goRecord(p,l){
 
 function exportCsv(){
   const q=s=>`"${String(s).replace(/"/g,'""')}"`;
-  const lines=[['level','players','higher','lower','unknown','percent_higher','higher_players','lower_players','unknown_players'].join(',')];
+  const lines=[['level','players','higher','lower','unknown','percent_higher','higher_players','lower_players','unknown_players','equal_players'].join(',')];
   for(const r of LAST_ROWS)
     lines.push([q(`#${r.l.pos} ${r.l.name}`),r.total,r.g.up.length,r.g.down.length,r.g.unk.length,r.dec?Math.round(r.share*100):'',
-      q(r.g.up.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.down.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.unk.map(x=>x.name+pgs(x.prog)).join('; '))].join(','));
+      q(r.g.up.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.down.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.unk.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.eq.map(x=>x.name+pgs(x.prog)).join('; '))].join(','));
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));
   a.download=`pc_opinions_${DATA.target.pos}.csv`; a.click();
 }
 
 /* ---------- панель одной пары уровней (общая для вкладок «Мнения» и «Игроки») ---------- */
-const relLabel=(e,nm)=>e.k==='q'?'? не сравниваются':`${nm(e.a)} сложнее ${nm(e.b)}`;
+const relLabel=(e,nm)=>e.k==='eq'?`${nm(e.a)} равен ${nm(e.b)}`:`${nm(e.a)} сложнее ${nm(e.b)}`;
 const findEv=(pid,id)=>{for(const g of model(pid).pairs.values()) for(const e of g.all) if(e.id===id) return e;return null;};
-// история мнений о паре a-b (с датами и источниками) и форма нового ручного мнения; pre: 'ab' (a сложнее b), 'ba', 'q'
+// источники ручного мнения и их цвета
+const FROM={ytd:['описание ютуба','#e5484d'],ds:['лс в дискорде','#2b3f8f'],tg:['лс в тг','#54b8f0'],pl:['плейлист в ютубе','#f2c31b'],pros:['взято из DL Pros','#ffffff'],other:['другое','#30a46c']};
+const sdot=k=>`<i class="sdot" style="background:${FROM[k][1]}"></i>`;
+const fmtD=d=>d?String(d).replace('T',' '):'без даты';
+const srcT=e=>{
+  if(e.s==='y') return `${sdot('ytd')} YouTube${e.src?' ('+esc(e.src)+')':''}${e.virtual?', не принято':''}`;
+  return FROM[e.from]?`${sdot(e.from)} ${esc(e.from==='other'?'другое: '+(e.fromText||''):FROM[e.from][0])}`:'вручную';
+};
+const nowLocal=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+let formN=0;
+// поля нового мнения. rels: варианты [значение, подпись] (пусто - что сравниваем, уже решено)
+function opFields(rels,sel){
+  const n=++formN;
+  return `${(rels||[]).map(([v,t])=>`<label><input type="radio" name="rel${n}" class="prel" value="${v}" ${sel===v?'checked':''}> ${esc(t)}</label>`).join('')}
+    <div class="frow"><label>дата и время <input type="datetime-local" class="pd"></label><button type="button" data-pp="now">сейчас</button></div>
+    <div class="srcs">${Object.keys(FROM).map(k=>`<label><input type="radio" name="from${n}" class="pf-from" value="${k}">${sdot(k)}${FROM[k][0]}</label>`).join('')}</div>
+    <input type="text" class="po pc hidden" placeholder="что за источник (обязательно)">
+    <input type="text" class="pc pv" placeholder="ссылка (необязательно)">
+    <input type="text" class="pc pcm" placeholder="комментарий (необязательно)">
+    <label><input type="checkbox" class="pok"> подтверждено (учитывать в итогах)</label>`;
+}
+const readForm=root=>({rel:(root.querySelector('.prel:checked')||{}).value,date:root.querySelector('.pd').value,
+  from:(root.querySelector('.pf-from:checked')||{}).value,fromText:root.querySelector('.po').value,
+  v:root.querySelector('.pv').value,c:root.querySelector('.pcm').value,ok:root.querySelector('.pok').checked});
+// пока не заполнены дата, источник (и пояснение для «другое») - сохранить нельзя, пустое подсвечено
+function checkForm(root){
+  const o=readForm(root), needRel=!!root.querySelector('.prel')&&!o.rel, needText=o.from==='other'&&!o.fromText.trim();
+  root.querySelector('.po').classList.toggle('hidden',o.from!=='other');
+  root.querySelector('.po').classList.toggle('need',needText);
+  root.querySelector('.pd').classList.toggle('need',!o.date);
+  root.querySelector('.srcs').classList.toggle('need',!o.from);
+  const bad=needRel||!o.date||!o.from||needText;
+  root.querySelector('[data-pp=save]').disabled=bad;
+  return !bad;
+}
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const r=e.target.closest&&e.target.closest('.pp'); if(r&&r.querySelector('.pd')) checkForm(r);}));
+function formNow(b){const r=b.closest('.pp'); r.querySelector('.pd').value=nowLocal(); checkForm(r);}
+// окно с той же формой (после перетаскивания); Esc, «Отмена» или клик мимо - ничего не записывается
+function closeAsk(){const m=$('#ask'); if(m){m.remove(); return true;} return false;}
+function askOpinion(title,onSave,onCancel){
+  closeAsk();
+  const m=document.createElement('div'); m.id='ask'; m.className='modal';
+  m.innerHTML=`<div class="box"><div class="pp"><h3>${esc(title)}</h3><div class="cmp">${opFields()}</div>
+    <div class="toolbar"><button class="pri" data-pp="save" disabled>Сохранить мнение</button><button data-pp="cancel">Отмена</button></div></div></div>`;
+  document.body.appendChild(m); checkForm(m.querySelector('.pp'));
+  const cancel=()=>{closeAsk(); onCancel&&onCancel();};
+  m.cancel=cancel;
+  m.onclick=e=>{
+    if(e.target===m) return cancel();
+    const b=e.target.closest('button[data-pp]'); if(!b) return;
+    if(b.dataset.pp==='now') formNow(b);
+    else if(b.dataset.pp==='cancel') cancel();
+    else if(checkForm(m.querySelector('.pp'))){const o=readForm(m); closeAsk(); onSave(o);}
+  };
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ask')) $('#ask').cancel();});
+// история мнений о паре a-b (с датами и источниками) и форма нового ручного мнения; pre: 'ab' (a сложнее b), 'ba', 'eq'
 function pairPanel(pid,a,b,nm,pre){
-  const g=model(pid).pairs.get(pkey(a,b)), all=g?g.all:[], sel=pre||'q';
-  const srcT=e=>e.s==='m'?'вручную':`YouTube${e.src?' ('+esc(e.src)+')':''}${e.virtual?', не принято':''}`;
-  const hist=all.length?all.map(e=>`<div class="hrow${g.eff===e?' cur':''}${e.off?' off':''}">
-      <b>${esc(e.d||'без даты')}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''}${g.eff===e?' <small class="mut">· действует сейчас</small>':''}
+  const m=model(pid), g=m.pairs.get(pkey(a,b)), all=g?g.all:[];
+  const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
+      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
       ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
-      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button></span></div>`).join('')
-    :'<p class="hint">Мнений об этой паре пока нет.</p>';
-  const warn=g&&g.changed?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'';
-  const nmv=`rel-${a}-${b}`;
-  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">${esc(nm(a))} ⟷ ${esc(nm(b))}: история мнений</div>${hist}
+      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button></span></div>`;}).join('')
+    :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
+  const r=relCore(m.all,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
+  const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
+    +(g&&g.newer?'<div class="banner">Есть новое мнение, не принятое: галочка стоит на более старом.</div>':'')
+    +(g&&g.changed&&!g.bad&&!g.newer?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'');
+  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">${esc(nm(a))} ⟷ ${esc(nm(b))}: история мнений</div>${hist}${chain}
     <div class="hl2">Новое мнение (ручное)</div>
-    <div class="cmp"><label><input type="radio" name="${nmv}" value="ab" ${sel==='ab'?'checked':''}> ${esc(nm(a))} сложнее ${esc(nm(b))}</label>
-      <label><input type="radio" name="${nmv}" value="ba" ${sel==='ba'?'checked':''}> ${esc(nm(b))} сложнее ${esc(nm(a))}</label>
-      <label><input type="radio" name="${nmv}" value="q" ${sel==='q'?'checked':''}> ? не сравниваются / неизвестно</label>
-      <div class="frow"><label>дата мнения <input type="date" class="pd" value="${today()}"></label>
-        <label>источник <input type="text" class="pv" placeholder="ссылка (видео, сообщение)"></label></div>
-      <input type="text" class="pc" placeholder="комментарий">
-      <label><input type="checkbox" class="pok"> подтверждено (учитывать в итогах)</label>
-      <button data-pp="save">Сохранить мнение</button></div></div>`;
+    <div class="cmp">${opFields([['ab',`${nm(a)} сложнее ${nm(b)}`],['ba',`${nm(b)} сложнее ${nm(a)}`],['eq',`${nm(a)} равен ${nm(b)}`]],pre)}
+      <button data-pp="save" disabled>Сохранить мнение</button></div></div>`;
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
 function ppClick(e,done){
   const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
   const a=+root.dataset.a, c=+root.dataset.b, pid=+root.dataset.p, act=b.dataset.pp;
-  if(act==='save'){
-    const rel=(root.querySelector('input[type=radio]:checked')||{}).value||'q';
-    const o={date:root.querySelector('.pd').value,c:root.querySelector('.pc').value,v:root.querySelector('.pv').value,ok:root.querySelector('.pok').checked};
+  if(act==='now') formNow(b);
+  else if(act==='save'){
+    if(!checkForm(root)) return true;
+    const o=readForm(root);
     done&&done();
-    if(rel==='ab') addStmt(pid,{...o,kind:'gt',a,b:c}); else if(rel==='ba') addStmt(pid,{...o,kind:'gt',a:c,b:a}); else addStmt(pid,{...o,kind:'q',a,b:c});
+    addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
     if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
@@ -699,16 +800,6 @@ function renderOpinions(){
   renderEditor(p);
   $('#plist').scrollTop=listScroll; window.scrollTo(0,pageScroll);
 }
-function bulkOk(p,on){   // подтвердить (или снять подтверждение) сразу все мнения игрока о парах «уровень - цель»
-  const T=tid(), m=model(p.id), list=[];
-  for(const l of p.levels){
-    if(l===T||m.rm.has(l)) continue;
-    const g=m.pairs.get(pkey(T,l)), e=g&&g.eff;
-    if(e){if(!!e.ok!==on) list.push({...dbCopy(e),ok:on});}
-    else if(on){const hi=dpos(l)<dpos(T)?l:T; list.push({p:p.id,k:'gt',a:hi,b:hi===l?T:l,d:today(),s:'m',ok:true});}
-  }
-  if(list.length) putEvs(list);
-}
 function renderEditor(p){
   const T=tid(), m=model(p.id);
   const others=p.levels.filter(l=>l!==T).sort((a,b)=>pos(a)-pos(b));
@@ -720,13 +811,13 @@ function renderEditor(p){
     const r=relAll(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
     const vu=vurl(p,id), ttl=esc(lname(id))+esc(pgs(progOf(p,id)));
     const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео прохождения">${ttl} ▶</a>`:`<span class="nm" title="видео нет">${ttl}</span>`;
-    const info=e?`${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}`:'как в листе';
-    const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',q:'q'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
-    h+=`<div class="row" data-id="${id}" draggable="true" title="можно перетащить: выше / ниже целевого / неизвестно">${nmHtml}
-      <span class="chip ${r==='?'?'unk':r}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':'? не сравниваются'}</span>
-      <small class="mut">${info}</small>${g&&g.changed?' <span class="warn" title="про эту пару говорили разное">⚠</span>':''}
-      ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('q','?','не сравниваются / неизвестно')}
-      <input type="checkbox" class="ok" data-id="${id}" ${conf?'checked':''} title="подтвердить мнение вручную: без галочки оно не считается в итогах">
+    const info=e?`${srcT(e)} · ${esc(fmtD(e.d))}`:r?'по цепочке':'';
+    const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',eq:'eq'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
+    h+=`<div class="row" data-id="${id}" draggable="true" title="можно перетащить: выше / ниже целевого / равны">${nmHtml}
+      <span class="chip ${r||'unk'}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':r==='eq'?'= равен целевому':'? неизвестно'}</span>
+      <small class="mut">${info}</small>${g&&(g.bad||g.changed)?` <span class="warn" title="${g.bad?'противоречие':'про эту пару говорили разное'}">⚠</span>`:''}${g&&g.newer?' <span class="warn" title="есть новое мнение, не принятое">●</span>':''}
+      ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('eq','=','этот уровень равен целевому')}
+      <input type="checkbox" class="ok" data-id="${id}" ${(e?e.ok:conf)?'checked':''} ${e?'':'disabled'} title="${e?'подтвердить мнение вручную: без галочки оно не считается в итогах':'прямого мнения нет — подтверждать нечего'}">
       <button data-act="hist" data-id="${id}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?'act':''}" title="история мнений об этой паре">🕘</button>
       <button data-act="cmt" data-id="${id}" class="${(m.cmt.has(id)||(e&&e.c))?'act':''}" title="комментарий к уровню">💬</button>
       <button data-act="rmlvl" data-id="${id}" title="вычеркнуть этот уровень у игрока (рекорд не засчитывается)">✕</button></div>`;
@@ -736,26 +827,23 @@ function renderEditor(p){
     }
     return h;
   };
-  const grp={up:[],down:[],unk:[]};
-  vis.forEach(id=>grp[({up:'up',down:'down'})[relAll(p,id)]||'unk'].push(id));   // vis уже по позициям
+  const grp={up:[],down:[],eq:[],unk:[]};
+  vis.forEach(id=>grp[relAll(p,id)||'unk'].push(id));   // vis уже по позициям
   const zone=(z,lab)=>`<div class="zlab">${lab} (${grp[z].length})</div><div class="zone" data-zone="${z}">${grp[z].map(rowOf).join('')}</div>`;
-  h=zone('up','↑ Сложнее целевого')+h+zone('down','↓ Легче целевого')+zone('unk','? Неизвестно / не сравниваются');
-  const allOk=vis.length>0&&vis.every(x=>isConf(p,x,true));
+  h=zone('up','↑ Сложнее целевого')+h+zone('eq','= Равны целевому')+zone('down','↓ Легче целевого')+zone('unk','? Неизвестно');
   $('#editor').innerHTML=`
     <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
       <button id="btn-note" class="${getNote(p)?'act':''}" title="комментарий об игроке">💬</button>
-      <button id="btn-all">${allOk?'Снять все галочки':'✓ Подтвердить все'}</button>
       <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
     ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
-    <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ ?</b> — записать новое ручное мнение (с датой и источником),
-      <b>перетащите</b> уровень выше/ниже целевого или в «неизвестно» — это создаст мнение без галочки (оно видно в просмотре YouTube на вкладке «Итоги»), <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
+    <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ =</b> — записать новое ручное мнение (с датой и источником),
+      <b>перетащите</b> уровень выше, ниже или в «равны» — откроется то же окно с датой и источником, <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
     <div id="ytblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
       `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
   $('#btn-ex').onclick=()=>setEx(p.id,T,!isEx(p));
-  $('#btn-all').onclick=()=>bulkOk(p,!allOk);
   $('#btn-note').onclick=()=>{NOTE=NOTE===p.id?null:p.id;renderOpinions();$('#note')?.focus();};
   if($('#note')) $('#note').oninput=e=>{setNote(p,e.target.value);$('#btn-note').classList.toggle('act',!!e.target.value.trim());};
   const rows=$('#rows');
@@ -763,7 +851,7 @@ function renderEditor(p){
     if(ppClick(e,()=>{OPEN=null;})) return;
     const b=e.target.closest('button'); if(!b) return;
     const act=b.dataset.act, id=+b.dataset.id;
-    if(act==='set'){const pre=({up:'ab',down:'ba',q:'q'})[b.dataset.rel];OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===pre?null:{id,panel:'pair',pre};renderOpinions();}
+    if(act==='set'){const pre=({up:'ab',down:'ba',eq:'eq'})[b.dataset.rel];OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===pre?null:{id,panel:'pair',pre};renderOpinions();}
     else if(act==='hist'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?null:{id,panel:'pair',pre:null};renderOpinions();}
     else if(act==='cmt'){OPEN=OPEN&&OPEN.id===id&&OPEN.panel==='cmt'?null:{id,panel:'cmt'};renderOpinions();$('#rows .cm')?.focus();}
     else if(act==='rmlvl') removeRecord(p,id);
@@ -775,12 +863,10 @@ function renderEditor(p){
   rows.ondrop=e=>{
     const z=e.target.closest('.zone'); if(drag==null||!z) return; e.preventDefault();
     const id=drag, to=z.dataset.zone; drag=null;
-    if(relAll(p,id)===({up:'up',down:'down',unk:'?'})[to]) {renderOpinions(); return;}
-    const g=m.pairs.get(pkey(T,id)), old=g&&g.eff;
-    const ev={p:p.id,d:today(),s:'m',dr:true,ok:false,...(old&&old.c?{c:old.c}:{})};
-    if(to==='up') putEv({...ev,k:'gt',a:id,b:T});
-    else if(to==='down') putEv({...ev,k:'gt',a:T,b:id});
-    else putEv({...ev,k:'q',a:id,b:T});
+    if((relAll(p,id)||'unk')===to) return renderOpinions();
+    if(to==='unk'){$('#status').textContent='«Неизвестно» — это отсутствие мнений: отзовите их в истории 🕘';return renderOpinions();}
+    const [a,b]=to==='down'?[T,id]:[id,T];
+    askOpinion(to==='eq'?`${lname(a)} равен ${lname(b)}`:`${lname(a)} сложнее ${lname(b)}`,o=>addStmt(p.id,{...o,kind:to==='eq'?'eq':'gt',a,b}),renderOpinions);
   };
   rows.onchange=e=>{   // поставили или сняли галочку
     const t=e.target.closest('.ok'); if(!t) return;
@@ -821,40 +907,34 @@ function mapNodes(pid){
   return [...seen.values()].map(n=>{const c=CAT&&CAT[n.id];return {...n,name:c?c[0]:'уровень '+n.id,pos:c&&c[1]!=null?c[1]:1e9};});
 }
 // Порядок уровней сверху вниз: по позиции в листе, но так, чтобы выполнялись мнения «a сложнее b» (топологическая сортировка).
-// Уровни, связанные мнением «не сравниваются» (ручным), стоят в одной строке. Возвращает строки: [[id, ...], ...]
-// Если мнения идут по кругу, уступает самое слабое. Берём мнения от сильных к слабым
-// (ручные, потом подтверждённые, потом самые свежие; при равной дате - согласные с листом)
-// и пропускаем то, которое замкнуло бы круг с уже принятыми.
-function acyclicEdges(edges){
-  edges.sort((x,y)=>y.m-x.m||y.ok-x.ok||y.d.localeCompare(x.d)||y.byList-x.byList);
-  const bit=new Map(), reach=new Map(), res=[];
-  for(const e of edges) for(const k of [e.a,e.b]) if(!bit.has(k)){bit.set(k,1n<<BigInt(bit.size));reach.set(k,0n);}
-  for(const e of edges){
-    const {a,b}=e;
-    if(a===b||reach.get(b)&bit.get(a)) continue;   // замкнуло бы круг
-    res.push(e);
-    if(reach.get(a)&bit.get(b)) continue;
-    const add=bit.get(b)|reach.get(b);
-    for(const [k,r] of reach) if(k===a||r&bit.get(a)) reach.set(k,r|add);
-  }
-  return res;
-}
+// Равные уровни стоят в одной строке. Возвращает строки: [[id, ...], ...]
+// Противоречивые мнения уже отсеяны при разборе (solve), поэтому кругов здесь нет.
 function mapOrder(pid,nodes){
-  const m=model(pid), ids=new Set(nodes.map(n=>n.id)), parent=new Map(nodes.map(n=>[n.id,n.id]));
-  const find=x=>{while(parent.get(x)!==x){parent.set(x,parent.get(parent.get(x)));x=parent.get(x);}return x;};
-  const edges=[];
-  for(const g of m.pairs.values()){
-    const e=g.eff; if(!e||!ids.has(e.a)||!ids.has(e.b)) continue;
-    if(e.k==='q'){if(!e.virtual) parent.set(find(e.a),find(e.b));} else edges.push({a:e.a,b:e.b,m:e.s==='m'?1:0,ok:e.ok?1:0,d:e.d||'',
-      mv:(e.s==='y'&&e.vl!==e.b)?'a':'b'});   // кого двигать, если мнение спорит с листом: у YouTube - сложнейший (a, «первый в сравнении»; если видео про b - тогда b), иначе опускаем b
+  const m=model(pid), ids=new Set(nodes.map(n=>n.id)), rep=new Map(), grp=new Map();
+  for(const n of nodes){   // куски равных (равенство может идти и через уровень, которого нет на карте)
+    if(rep.has(n.id)) continue;
+    const st=[n.id], seen=new Set(st), G={key:n.id,ids:[],pos:Infinity};
+    while(st.length){const x=st.pop(); for(const {to,e} of m.all.adj.get(x)||[]) if(e.k==='eq'&&!seen.has(to)){seen.add(to);st.push(to);}}
+    for(const x of nodes) if(seen.has(x.id)){rep.set(x.id,n.id);G.ids.push(x);G.pos=Math.min(G.pos,x.pos);}
+    grp.set(n.id,G);
   }
-  const grp=new Map();
-  for(const n of nodes){const r=find(n.id);if(!grp.has(r))grp.set(r,{key:r,ids:[],pos:Infinity});const G=grp.get(r);G.ids.push(n);G.pos=Math.min(G.pos,n.pos);}
-  const out=new Map(), indeg=new Map();
+  const out=new Map(), indeg=new Map(), acc=[];
   for(const k of grp.keys()){out.set(k,new Set());indeg.set(k,0);}
-  const gEdges=edges.map(e=>{const a=find(e.a),b=find(e.b);return {...e,a,b,byList:grp.get(a).pos<grp.get(b).pos?1:0};});
-  const acc=acyclicEdges(gEdges);
-  for(const {a:ga,b:gb} of acc){if(out.get(ga).has(gb))continue;out.get(ga).add(gb);indeg.set(gb,indeg.get(gb)+1);}
+  for(const G of grp.values()){   // идём вниз по мнениям до ближайших уровней, которые есть на карте
+    const st=G.ids.map(n=>[n.id,null]), seen=new Set(G.ids.map(n=>n.id));
+    while(st.length){
+      const [x,first]=st.pop();
+      for(const {to,e} of m.all.adj.get(x)||[]){
+        const f=first||(e.k==='gt'?e:null), to_=rep.get(to);
+        if(f&&ids.has(to)&&to_!==G.key){
+          if(!out.get(G.key).has(to_)){out.get(G.key).add(to_);indeg.set(to_,indeg.get(to_)+1);}
+          acc.push({a:G.key,b:to_,mv:(f.s==='y'&&f.vl!==f.b)?'a':'b'});   // кого двигать, если мнение спорит с листом
+          continue;
+        }
+        if(!seen.has(to)){seen.add(to);st.push([to,f]);}
+      }
+    }
+  }
   // ep - позиция для расстановки: если YouTube-мнение «a сложнее b» спорит с листом, поднимаем a к b (а не опускаем b под a)
   for(const G of grp.values()) G.ep=G.pos;
   for(let it=0;it<=grp.size;it++){
@@ -866,7 +946,6 @@ function mapOrder(pid,nodes){
   while(left.size){
     let best=null;
     for(const k of left) if(indeg.get(k)<=0&&(best===null||cmp(grp.get(k),grp.get(best))<0)) best=k;
-    
     left.delete(best);
     rows.push(grp.get(best).ids.sort((x,y)=>x.pos-y.pos||x.id-y.id).map(n=>n.id));
     for(const t of out.get(best)) indeg.set(t,indeg.get(t)-1);
@@ -916,7 +995,8 @@ function mapVports(list,P,R){
 }
 function edgeSvg(e,g,P,pid,rt,vo){
   vo=vo||{u:0,d:0};
-  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k==='q'?'q':'gt',e.ok?'ok':(e.virtual?'yt':'un')];
+  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.virtual?'yt':'un')];
+  if(g.bad) cls.push('bad');
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
   if(rt){   // обход сбоку: от края a по дорожке к краю b
@@ -932,13 +1012,13 @@ function edgeSvg(e,g,P,pid,rt,vo){
     if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
     else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x+vo.u,xd=D.x+vo.d;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
-  const lab=[e.k==='q'?'?':'',e.c?'💬':'',g.changed?'⚠':'',e.ok?'✓':''].join('');
+  const lab=[e.k==='eq'?'=':'',e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
   return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
 // Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
 function mapReduce(vis,P){
-  const down=g=>g.eff.k==='gt'&&P.get(g.eff.b).row>P.get(g.eff.a).row;
+  const down=g=>g.eff.k==='gt'&&!g.bad&&P.get(g.eff.b).row>P.get(g.eff.a).row;
   const out=new Map(); for(const g of vis) if(down(g)){ if(!out.has(g.eff.a)) out.set(g.eff.a,[]); out.get(g.eff.a).push(g); }
   const reach=new Map(), bit=new Map(), implied=new Set();
   [...P.keys()].forEach((id,i)=>bit.set(id,1n<<BigInt(i)));
@@ -951,7 +1031,7 @@ function mapReduce(vis,P){
     reach.set(id,r);
   }
   const picked=e=>MAPSEL&&(MAPSEL.kind==='node'?(e.a===MAPSEL.id||e.b===MAPSEL.id):pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b));
-  return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||picked(g.eff));
+  return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||g.bad||picked(g.eff));
 }
 function mapSvg(pid){
   const nodes=mapNodes(pid), rows=mapOrder(pid,nodes), byId=new Map(nodes.map(n=>[n.id,n])), P=new Map(), m=model(pid);
@@ -992,10 +1072,10 @@ function nodePanel(pid,id){
   return `<div class="pcard"><h4>${esc(catName(id))}${n.pct!=null&&n.pct<100?` (${n.pct}%)`:''}${vu?` <a href="${esc(vu)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}${n.own?'':' <small class="mut">· у игрока нет рекорда на этом уровне</small>'}</h4>
     <div class="toolbar"><button data-nd="link">🔗 Связать с другим уровнем</button><button data-nd="rm">${m.rm.has(id)?'↩ Вернуть рекорд':'✕ Убрать рекорд (не засчитывать)'}</button></div>
     <textarea class="cm" data-nd="cmt" placeholder="комментарий к уровню у этого игрока">${esc(m.cmt.get(id)||'')}</textarea>
-    <div class="sub">Мнения об этом уровне (${rel.length}):</div>${rel.map(g=>{const e=g.eff,o=e.a===id?e.b:e.a;return `<div class="cm"><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a> <span class="mut">· ${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}${e.ok?' · ✓':''}${g.changed?' · ⚠':''}</span></div>`;}).join('')||'<span class="mut">пока нет</span>'}</div>`;
+    <div class="sub">Мнения об этом уровне (${rel.length}):</div>${rel.map(g=>{const e=g.eff,o=e.a===id?e.b:e.a;return `<div class="cm"><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a> <span class="mut">· ${srcT(e)} · ${esc(fmtD(e.d))}${e.ok?' · ✓':''}${g.changed||g.bad?' · ⚠':''}</span></div>`;}).join('')||'<span class="mut">пока нет</span>'}</div>`;
 }
 function mapSide(pid){
-  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — запишется мнение «сложнее / легче» для уровней, через которые вы его перенесли; бросьте точно на строку другого уровня — они «не сравниваются» (на одной высоте). Колесо — прокрутка карты (Shift — вбок), Ctrl+колесо или кнопки +/− — масштаб, перетаскивание фона — сдвиг.</p>';
+  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — откроется окно с датой и источником для мнения «сложнее / легче» об уровнях, через которые вы его перенесли; бросьте точно на строку другого уровня — мнение «равны». Колесо — прокрутка карты (Shift — вбок), Ctrl+колесо или кнопки +/− — масштаб, перетаскивание фона — сдвиг.</p>';
   if(MAPSEL.kind==='node') return nodePanel(pid,MAPSEL.id);
   return `<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
 }
@@ -1003,7 +1083,7 @@ function nodeClick(pid,id){
   if(LINK){
     if(LINKSRC==null){LINKSRC=id;$('#status').textContent='выберите второй уровень (или Esc)';}
     else if(LINKSRC===id){LINKSRC=null;LINK=false;}
-    else{MAPSEL={kind:'edge',a:LINKSRC,b:id,pre:'q'};LINK=false;LINKSRC=null;}
+    else{MAPSEL={kind:'edge',a:LINKSRC,b:id,pre:null};LINK=false;LINKSRC=null;}
   }else MAPSEL={kind:'node',id};
   renderPlayers();
 }
@@ -1012,7 +1092,7 @@ function dropTarget(st,id,cy){
   const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r);
   if(Math.abs(r-ri)<=0.25&&ri>=0&&ri<rows.length){
     const z=rows[ri].filter(x=>x!==id);
-    return {kind:'q',ri,cur,n:Math.min(z.length,12),none:ri===cur||!z.length};
+    return {kind:'eq',ri,cur,n:Math.min(z.length,12),none:ri===cur||!z.length};
   }
   const gi=Math.max(0,Math.min(rows.length,Math.floor(r)+1));
   if(gi<=cur) return {kind:'gap',gi,cur,dir:-1,n:rows.slice(gi,cur).reduce((s,x)=>s+x.length,0),none:gi===cur};
@@ -1027,9 +1107,9 @@ function dropFx(pid,id,cy){
   const xs=[...P.values()].map(p=>p.x), X0=Math.min(...xs)-MW/2-30, X1=Math.max(...xs)+MW/2+30;
   let h='', lab, tx, ty;
   const edgeOf=(rid,side)=>rows[rid].filter(z=>z!==id).map(z=>{const p=P.get(z),y=p.y+(side==='t'?-MH/2:MH/2);return `<line class="edge" x1="${p.x-MW/2+6}" x2="${p.x+MW/2-6}" y1="${y}" y2="${y}"/>`;}).join('');
-  if(t.kind==='q'){
+  if(t.kind==='eq'){
     if(!t.none) h+=rows[t.ri].filter(z=>z!==id).map(z=>{const p=P.get(z);return `<rect class="ring" x="${p.x-MW/2-4}" y="${p.y-MH/2-4}" width="${MW+8}" height="${MH+8}" rx="12"/>`;}).join('');
-    lab=t.none?'без изменений':`на одной высоте (не сравниваются)${t.n?' · '+t.n:''}`; tx=X1+8; ty=ROWH*t.ri;
+    lab=t.none?'без изменений':`равны${t.n?' · '+t.n:''}`; tx=X1+8; ty=ROWH*t.ri;
   }else{
     const y=(t.gi-0.5)*ROWH, top=t.gi===0, bot=t.gi===rows.length;
     const yy=top?-ROWH*0.5+MH/2:bot?(rows.length-1)*ROWH+ROWH*0.5-MH/2:y;
@@ -1048,18 +1128,19 @@ function dropFx(pid,id,cy){
 }
 function nodeDrop(pid,id,cy){
   const st=MAPST[pid]; if(!st) return renderPlayers();
-  const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r), list=[];
-  const mk=(k,a,b)=>({p:pid,k,a,b,d:today(),s:'m',ok:false});
+  const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r);
+  const list=[];   // [тип, a, b]
   if(Math.abs(r-ri)<=0.25&&ri>=0&&ri<rows.length){
-    if(ri!==cur) for(const z of rows[ri].filter(x=>x!==id).slice(0,12)) list.push(mk('q',id,z));
+    if(ri!==cur) for(const z of rows[ri].filter(x=>x!==id).slice(0,12)) list.push(['eq',id,z]);
   }else{
     const gi=Math.max(0,Math.min(rows.length,Math.floor(r)+1));
-    if(gi<=cur){for(let i=gi;i<cur;i++) for(const z of rows[i]) list.push(mk('gt',id,z));}
-    else if(gi>cur+1){for(let i=cur+1;i<gi;i++) for(const z of rows[i]) list.push(mk('gt',z,id));}
+    if(gi<=cur){for(let i=gi;i<cur;i++) for(const z of rows[i]) list.push(['gt',id,z]);}
+    else if(gi>cur+1){for(let i=cur+1;i<gi;i++) for(const z of rows[i]) list.push(['gt',z,id]);}
   }
   if(!list.length) return renderPlayers();
-  if(list.length>60&&!confirm(`Будет записано ${list.length} мнений о парах уровней. Продолжить?`)) return renderPlayers();
-  putEvs(list);
+  const [k,a,b]=list[0];
+  const title=list.length===1?`${dname(a)} ${k==='eq'?'равен':'сложнее'} ${dname(b)}`:`${dname(id)}: будет записано ${list.length} мнений о парах уровней`;
+  askOpinion(title,o=>putEvs(list.map(([k,a,b])=>newStmt(pid,k,a,b,o))),renderPlayers);
 }
 function bindMap(pid,player){
   const svg=$('#mapsvg'); if(!svg) return;
@@ -1117,7 +1198,7 @@ async function renderPlayers(){
     const yt=await ensureYt();
     // кто есть в списке: у кого есть мнения (свои или из YouTube) или заметка
     const all=new Map(), add=pid=>{if(!all.has(pid))all.set(pid,{pid,man:0,yt:0,note:false});return all.get(pid);};
-    for(const e of Object.values(EVS)) if(!e.off) add(String(e.p)).man++;
+    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q') add(String(e.p)).man++;
     for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
     for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
@@ -1273,7 +1354,7 @@ async function fetchOps(){
   OPS=await api('/api/opinions');
   EVS=(await api('/api/events')).events||{}; EVV++; MODEL.clear();
 }
-const userIdle=()=>{const a=document.activeElement;return dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
+const userIdle=()=>{const a=document.activeElement;return !$('#ask')&&!(a&&a.closest&&a.closest('.pp'))&&dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
 async function syncPoll(){
   try{
     const st=await api('/api/sync'); paintSync(st);
