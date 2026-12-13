@@ -8,8 +8,7 @@
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
-header,#levelbar,#pbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-bottom:1px solid var(--line)}
-#pbar{padding-top:4px;padding-bottom:4px}
+header,#pbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-bottom:1px solid var(--line)}
 .pfind{position:relative}
 #psearch{width:260px;padding:3px 9px;border-radius:4px}
 #pdrop{position:absolute;left:0;top:calc(100% + 4px);width:320px;max-height:360px;overflow:auto;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:4px}
@@ -18,26 +17,15 @@ header,#levelbar,#pbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;
 .nick:hover{color:var(--acc);text-decoration:underline}
 .chip.rec{cursor:pointer}
 .chip .vp{color:inherit;text-decoration:none;padding:0 2px}
-#levelbar{gap:14px;padding-top:4px;padding-bottom:4px}
-#levelbar label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
-#levelbar .num{align-self:center}
-header button,#levelbar button,#pbar button{padding:3px 9px;border-radius:4px}
-#levelbar #btn-pv{margin-left:auto}
-header button.on,#levelbar button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+header button,#pbar button{padding:3px 9px;border-radius:4px}
+#pbar{padding-top:4px;padding-bottom:4px}
+#pbar #btn-pv{margin-left:auto}
+#right{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+header button.on,#pbar button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .seg{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
 #btn-sync{width:26px;height:26px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
 #btn-sync i{width:9px;height:9px;border-radius:50%;background:#71717a}
 #btn-sync.ok i{background:#22c55e}#btn-sync.busy i{background:#eab308}#btn-sync.bad i{background:#ef4444}
-input[type=number]{-moz-appearance:textfield;appearance:textfield}
-input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.num{align-self:flex-start;display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden;transition:border-color .15s}
-.num:hover,.num:focus-within{border-color:var(--acc)}
-.num input[type=number]{width:62px;border:0;border-radius:0;background:transparent;outline:none}
-.num .st{display:flex;flex-direction:column;border-left:1px solid var(--line)}
-.num .st button{flex:1;width:24px;padding:0;border:0;border-radius:0;background:transparent;color:var(--mut);display:flex;align-items:center;justify-content:center;line-height:0;transition:background .12s,color .12s}
-.num .st button+button{border-top:1px solid var(--line)}
-.num .st button:hover{background:var(--acc);color:#fff}
-.num .st svg{width:10px;height:10px}
 .dd-wrap{display:inline-flex;align-items:center;gap:8px}
 .dd{position:relative;display:inline-block}
 .dd-btn{display:inline-flex;align-items:center;gap:8px;padding:5px 9px 5px 12px;border-radius:8px}
@@ -65,26 +53,35 @@ header nav button{border:0;border-bottom:2px solid transparent;border-radius:0;b
 header nav button.on{border-bottom-color:var(--acc);background:none;color:var(--fg)}
 main{flex:1;min-height:0;display:flex;overflow:hidden;padding:0}
 #tab-sum,#tab-op,#tab-pl{flex:1;min-width:0;min-height:0;overflow:auto;padding:12px 16px}
-#ladder{flex:none;width:280px;min-width:200px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px;container-type:inline-size}
+#ladder{flex:none;width:440px;min-width:200px;overflow:auto;display:flex;flex-direction:column;container-type:inline-size}
+#lopts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:0 12px;min-height:38px;flex:none;border-bottom:1px solid var(--line);color:var(--mut);font-size:12px}
+#lopts label{display:inline-flex;align-items:center;gap:6px}
+#lopts button{padding:3px 9px;border-radius:4px}
+#lopts button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+#lstack{margin:auto;width:100%;max-width:560px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
 #lvdiv{flex:none;width:7px;cursor:col-resize;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--bg);touch-action:none}
 #lvdiv:hover,#lvdiv.drag{background:color-mix(in srgb,var(--acc) 30%,var(--bg))}
 .lc{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-left-width:3px;border-radius:4px;background:var(--card)}
 .lc .lp{flex:none;color:var(--mut);font-variant-numeric:tabular-nums}
 .lc .ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lc.sm{padding:3px 8px;font-size:12px;color:var(--mut)}
-.lc.md{padding:6px 8px}
+.lc.sm{width:64%;padding:4px 8px;font-size:12px;color:var(--mut)}
+.lc.md{width:86%;padding:6px 8px}
+.lc.big{width:100%;padding:8px;border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--card))}
 .lc.up{border-left-color:var(--up)}.lc.down{border-left-color:var(--down)}
 .lc .arr{flex:none;display:flex;flex-direction:column}
 .lc .arr button{padding:0 5px;height:13px;border:0;background:none;color:var(--mut);line-height:0;border-radius:2px}
 .lc .arr button:hover:not(:disabled){color:var(--fg);background:var(--line)}
 .lc .arr button:disabled{opacity:.25;cursor:default}
 .lc .arr svg{width:10px;height:10px}
-.lc.big{flex-direction:column;align-items:stretch;gap:6px;padding:8px;border-color:var(--acc);border-left-width:3px;background:color-mix(in srgb,var(--acc) 10%,var(--card))}
-.lc.big .th{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:3px;background:var(--bg)}
-.lc.big .hd{display:flex;gap:8px;align-items:baseline;min-width:0}
+.lc .th{display:block;flex:none;aspect-ratio:16/9;object-fit:cover;border-radius:3px;background:var(--bg)}
+.lc.md .th{width:96px}.lc.big .th{width:38%;max-width:200px}
+.lc .inf{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lc .hd{display:flex;gap:8px;align-items:baseline;min-width:0}
 .lc.big .ln{font-weight:600;font-size:14px}
-.lc.big .vf{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@container (max-width:230px){.lc.big .th{display:none}}
+.lc .vf{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc button.lp{border:0;background:none;padding:0;cursor:pointer}
+.lc button.lp:hover{color:var(--acc);text-decoration:underline}
+@container (max-width:300px){.lc .th{display:none}.lc.sm,.lc.md{width:100%}}
 .lc a{color:inherit}
 .hidden{display:none!important}
 .cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
@@ -127,7 +124,7 @@ a.chip:hover{text-decoration:underline}
 .row .ok:checked{border-color:currentColor}
 .row .ok:checked::after{opacity:1}
 .banner{background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;margin-bottom:8px}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;padding:10px 12px;font-size:14px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .zone{display:flex;flex-direction:column;gap:6px;min-height:30px;border-radius:8px}
 .zone.over{outline:2px dashed #d97706;outline-offset:2px}
 .zlab{font-size:12px;opacity:.65;margin:4px 0 0}
@@ -254,27 +251,30 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <button class="pri" id="btn-load">Обновить</button>
   <button id="btn-sync" title="Синхронизация с GitHub" aria-label="GitHub"><i></i></button>
 </header>
-<div id="levelbar">
-  <label>Целевой<input id="f-target" type="number" min="1"></label>
-  <label>Верх. граница<input id="f-top" type="number" min="1"></label>
-  <label>Нижн. граница<input id="f-bottom" type="number" min="1"></label>
-  <label><input id="f-ver" type="checkbox" checked>верификаторы</label>
-  <span class="seg">лист
-    <button type="button" data-pos="pc">Pointercrate</button>
-    <button type="button" data-pos="gl">Global</button></span>
-  <button type="button" id="btn-pv" title="просмотр: вкл — в итогах, редакторе и истории пары действуют все мнения по приоритету; выкл — только мнения с галочкой. Галочки не меняются">просмотр</button>
-</div>
-<div id="pbar">
-  <button id="p-back" class="hidden" title="к таблице">← назад</button>
-  <button id="p-prev" class="hidden" title="предыдущий игрок">‹</button>
-  <button id="p-next" class="hidden" title="следующий игрок">›</button>
-  <span class="pfind"><input id="psearch" type="search" placeholder="поиск игрока" autocomplete="off"><div id="pdrop" class="hidden"></div></span>
-  <button id="btn-note" class="hidden" title="комментарий об игроке">комментарий</button>
-</div>
 <main>
-  <aside id="ladder"></aside><div id="lvdiv" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div>
-  <section id="tab-sum"><p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p></section>
-  <section id="tab-op" class="hidden"></section>
+  <aside id="ladder">
+    <div id="lopts">
+      <label><input id="f-ver" type="checkbox" checked>верификаторы</label>
+      <span class="seg">лист
+        <button type="button" data-pos="pc">Pointercrate</button>
+        <button type="button" data-pos="gl">Global</button></span>
+    </div>
+    <div id="lstack"></div>
+    <input id="f-target" type="hidden"><input id="f-top" type="hidden"><input id="f-bottom" type="hidden">
+  </aside><div id="lvdiv" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div>
+  <div id="right">
+    <div id="pbar">
+      <span class="seg"><button type="button" id="v-sum" class="on">Таблица</button><button type="button" id="v-op">Разбор игрока</button></span>
+      <button id="p-back" class="hidden" title="к таблице">← назад</button>
+      <button id="p-prev" class="hidden" title="предыдущий игрок">‹</button>
+      <button id="p-next" class="hidden" title="следующий игрок">›</button>
+      <span class="pfind"><input id="psearch" type="search" placeholder="поиск игрока" autocomplete="off"><div id="pdrop" class="hidden"></div></span>
+      <button id="btn-note" class="hidden" title="комментарий об игроке">комментарий</button>
+      <button type="button" id="btn-pv" title="просмотр: вкл — в итогах, редакторе и истории пары действуют все мнения по приоритету; выкл — только мнения с галочкой. Галочки не меняются">просмотр</button>
+    </div>
+    <section id="tab-sum"><p class="hint">Выберите целевой уровень и границы слева.</p></section>
+    <section id="tab-op" class="hidden"></section>
+  </div>
   <section id="tab-pl" class="hidden"></section>
 </main>
 <div id="pop" class="hidden"></div>
@@ -341,20 +341,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePf();});
 function closeDd(){const d=$('#sort-dd');if(d){d.classList.remove('open');d.querySelector('.dd-list').classList.add('hidden');}}
 document.addEventListener('click',e=>{const d=$('#sort-dd');if(d&&!d.contains(e.target))closeDd();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDd();});
-// свои стрелки у числовых полей вместо браузерных
-document.querySelectorAll('input[type=number]').forEach(inp=>{
-  const w=document.createElement('span'), st=document.createElement('span');
-  w.className='num'; st.className='st';
-  const svg=d=>`<svg viewBox="0 0 10 10"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const mk=(up,d)=>{
-    const b=document.createElement('button'); b.type='button'; b.tabIndex=-1; b.innerHTML=svg(d);
-    b.onclick=()=>{try{up?inp.stepUp():inp.stepDown();}catch(e){} inp.dispatchEvent(new Event('input',{bubbles:true})); inp.focus();};
-    return b;
-  };
-  st.append(mk(true,'M2 6.5 5 3.5l3 3'),mk(false,'M2 3.5 5 6.5l3-3'));
-  inp.replaceWith(w); w.append(inp,st);
-});
-
 /* ---------- выбор уровня из списка ---------- */
 let PICK=null, LEVELS=[];   // PICK - поле, для которого открыт список
 function closePick(){PICK=null;$('#lvlpick').classList.add('hidden');}
@@ -364,9 +350,9 @@ function paintLevels(){
   $('#lvllist').innerHTML=found.map(l=>`<div class="dd-opt ${String(l.pos)===PICK?.value?'on':''}" data-v="${l.pos}">#${l.pos} ${esc(l.name)}</div>`).join('')
     ||'<p class="hint">ничего не найдено</p>';
 }
-async function openPick(inp){
+async function openPick(inp,anchor){
   PICK=inp; LEVELS=[];
-  const box=$('#lvlpick'), r=inp.getBoundingClientRect(), src=POS_SRC;
+  const box=$('#lvlpick'), r=anchor.getBoundingClientRect(), src=POS_SRC;
   box.style.left=Math.max(8,Math.min(r.left,window.innerWidth-310))+'px'; box.style.top=(r.bottom+6)+'px';
   box.classList.remove('hidden');
   $('#lvlq').value=''; $('#lvllist').innerHTML='<p class="hint">загружаю...</p>';
@@ -377,10 +363,9 @@ async function openPick(inp){
   $('#lvlhint').textContent=''; LEVELS=res.levels; paintLevels();
   $('#lvllist .on')?.scrollIntoView({block:'nearest'});
 }
-['#f-target','#f-top','#f-bottom'].forEach(id=>$(id).addEventListener('click',e=>openPick(e.target)));
 $('#lvlq').oninput=paintLevels;
-$('#lvllist').onclick=e=>{const o=e.target.closest('.dd-opt');if(!o||!PICK)return;PICK.value=o.dataset.v;closePick();};
-document.addEventListener('click',e=>{if(PICK&&e.target!==PICK&&!e.target.closest('#lvlpick'))closePick();});
+$('#lvllist').onclick=e=>{const o=e.target.closest('.dd-opt');if(!o||!PICK)return;PICK.value=o.dataset.v;closePick();renderLadder();scheduleLoad();};
+document.addEventListener('click',e=>{if(PICK&&!e.target.closest('#lvlpick,[data-pick]'))closePick();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
 
 /* ---------- модель ---------- */
@@ -624,35 +609,75 @@ async function ensureCat(){
 /* ---------- левая колонка вкладки «Уровень»: лестница уровней (только ориентир, на таблицу не влияет) ---------- */
 const ytThumb=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/|embed\/|v\/))([\w-]{11})/.exec(u||'');return m?`https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg`:null;};
 let MIDU=null, MIDD=null, MIDT=null;   // id выбранных средних уровней (null - по умолчанию: на одну позицию от целевого)
+let LAD=null, LADSRC=null;            // все уровни выбранного листа для лестницы: [{pos,name,id,video,verifier}]
 const CHEV={up:'<svg viewBox="0 0 10 10"><path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
             down:'<svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
-function renderLadder(){
-  const box=$('#ladder');
-  if(!DATA){box.innerHTML='<p class="hint">Нет данных</p>';return;}
-  const L=[...Object.values(DATA.levels),DATA.target].sort((a,b)=>a.pos-b.pos), it=L.findIndex(l=>l.id===tid()), n=L.length;
-  if(MIDT!==tid()){MIDT=tid();MIDU=MIDD=null;}
-  const idx=id=>L.findIndex(l=>l.id===id);
-  let u=MIDU==null?it-1:idx(MIDU), d=MIDD==null?it+1:idx(MIDD);
-  u=u<0?it-1:u; d=d<0?it+1:d;
-  u=Math.max(0,Math.min(u,it)); d=Math.min(n-1,Math.max(d,it));   // верхний - только между верхней границей и целевым, нижний - между целевым и нижней
-  const name=l=>`<span class="lp">#${l.pos}</span><span class="ln" title="#${l.pos} ${esc(l.name)}">${esc(l.name)}</span>`;
-  const arr=(k,i,lo,hi)=>`<span class="arr"><button type="button" data-mid="${k}" data-d="-1" ${i<=lo?'disabled':''} title="на уровень выше в листе">${CHEV.up}</button><button type="button" data-mid="${k}" data-d="1" ${i>=hi?'disabled':''} title="на уровень ниже в листе">${CHEV.down}</button></span>`;
-  const T=DATA.target, th=ytThumb(T.video);
-  const big=`<div class="lc big">${th?`<a href="${esc(T.video)}" target="_blank" rel="noopener noreferrer" title="видео"><img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>`:''}
-    <div class="hd"><span class="lp">#${T.pos}</span><span class="ln">${esc(T.name)}</span></div>${T.verifier?`<div class="vf" title="верифер">верифер: ${esc(T.verifier)}</div>`:''}</div>`;
-  box.innerHTML=`<div class="lc sm up" title="верхняя граница">${name(L[0])}</div>
-    <div class="lc md up">${name(L[u])}${arr('u',u,0,it)}</div>${big}
-    <div class="lc md down">${name(L[d])}${arr('d',d,it,n-1)}</div>
-    <div class="lc sm down" title="нижняя граница">${name(L[n-1])}</div>`;
+async function ensureLad(){
+  const src=POS_SRC; if(LAD&&LADSRC===src) return;
+  const r=await api('/api/levels?src='+src);
+  if(r.error) throw new Error(r.error);
+  LAD=r.levels; LADSRC=src;
+}
+// стрелки и выбор из списка применяются сами, с небольшой паузой на повторные нажатия
+let loadTimer=null;
+function scheduleLoad(){
+  clearTimeout(loadTimer);
+  loadTimer=setTimeout(()=>{ if($('#btn-load').disabled) scheduleLoad(); else $('#btn-load').click(); },600);
+}
+const F={t:'#f-target',u:'#f-top',d:'#f-bottom'};
+// позиция в отсортированном списке: сам уровень или ближайший следующий
+const ladIdx=pos=>{const i=LAD.findIndex(l=>l.pos>=pos);return i<0?LAD.length-1:i;};
+async function renderLadder(){
+  const box=$('#lstack');
+  try{await ensureLad();}catch(e){box.innerHTML=`<p class="hint">${esc(e.message)}</p>`;return;}
+  const n=LAD.length, at=k=>{const v=+$(F[k]).value;return v&&n?ladIdx(v):-1;};
+  const it=at('t'), iu=at('u'), ib=at('d');
+  const chev=(attr,i,lo,hi)=>`<span class="arr"><button type="button" ${attr} data-d="-1" ${i<=lo?'disabled':''} title="вверх по листу">${CHEV.up}</button><button type="button" ${attr} data-d="1" ${i>=hi?'disabled':''} title="вниз по листу">${CHEV.down}</button></span>`;
+  const thumb=l=>{const th=ytThumb(l.video);return th?`<a href="${esc(l.video)}" target="_blank" rel="noopener noreferrer" title="видео" style="display:contents"><img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>`:'';};
+  const ln=l=>`<span class="ln" title="#${l.pos} ${esc(l.name)}">${esc(l.name)}</span>`;
+  const num=(k,l,label)=>`<button type="button" class="lp" data-pick="${k}" title="${label}: выбрать из списка">#${l.pos}</button>`;
+  const empty=(k,cls,label)=>`<div class="lc ${cls}"><button type="button" data-pick="${k}">выбрать: ${label}</button></div>`;
+  // крайние: маленькие, без превью
+  const edge=(k,i,cls,label,lo,hi)=>i<0?empty(k,'sm '+cls,label):`<div class="lc sm ${cls}" title="${label}">${num(k,LAD[i],label)}${ln(LAD[i])}${chev(`data-sel="${k}"`,i,lo,hi)}</div>`;
+  const card=(l,cls,arrows,head)=>`<div class="lc ${cls}">${thumb(l)}<div class="inf"><div class="hd">${head}${ln(l)}</div>${l.verifier?`<div class="vf" title="верифер">верифер: ${esc(l.verifier)}</div>`:''}</div>${arrows}</div>`;
+  const has=it>=0&&iu>=0&&ib>=0;
+  // средние: верхний - только между верхней границей и целевым, нижний - между целевым и нижней
+  let u=-1,d=-1,lo=0,hi=0;
+  if(has){
+    if(MIDT!==LAD[it].id){MIDT=LAD[it].id;MIDU=MIDD=null;}
+    lo=Math.min(iu,it); hi=Math.max(ib,it);
+    const find=id=>LAD.findIndex(l=>l.id===id);
+    u=MIDU==null?-1:find(MIDU); d=MIDD==null?-1:find(MIDD);
+    u=Math.max(lo,Math.min(u<0?it-1:u,it)); d=Math.min(hi,Math.max(d<0?it+1:d,it));
+  }
+  const mid=(i,k,cls,a,b)=>i<0?'':card(LAD[i],'md '+cls,chev(`data-mid="${k}"`,i,a,b),`<span class="lp">#${LAD[i].pos}</span>`);
+  box.innerHTML=edge('u',iu,'up','верхняя граница',0,it<0?n-1:it)
+    +mid(u,'u','up',lo,it)
+    +(it<0?empty('t','big','целевой уровень'):card(LAD[it],'big',chev('data-sel="t"',it,0,n-1),num('t',LAD[it],'целевой уровень')))
+    +mid(d,'d','down',it,hi)
+    +edge('d',ib,'down','нижняя граница',it<0?0:it,n-1);
   box.onclick=e=>{
-    const b=e.target.closest('button[data-mid]'); if(!b||b.disabled) return;
-    const k=b.dataset.mid, i=(k==='u'?u:d)+(+b.dataset.d);   // без зацикливания: на краях кнопка неактивна
-    if(k==='u') MIDU=L[Math.max(0,Math.min(i,it))].id; else MIDD=L[Math.min(n-1,Math.max(i,it))].id;
+    const pick=e.target.closest('button[data-pick]');
+    if(pick) return openPick($(F[pick.dataset.pick]),pick);
+    const b=e.target.closest('button[data-d]'); if(!b||b.disabled) return;
+    const step=+b.dataset.d, k=b.dataset.sel;
+    if(k){   // целевой и границы: меняют расчёт
+      const i={t:it,u:iu,d:ib}[k]+step, pos=LAD[Math.max(0,Math.min(n-1,i))].pos;
+      $(F[k]).value=pos;
+      if(k==='t'){   // целевой вышел за границу - граница едет вместе с ним
+        if(+$(F.u).value>pos) $(F.u).value=pos;
+        if(+$(F.d).value&&+$(F.d).value<pos) $(F.d).value=pos;
+      }
+      scheduleLoad();
+    }else{   // средние - только ориентир; без зацикливания
+      const m=b.dataset.mid;
+      if(m==='u') MIDU=LAD[Math.max(lo,Math.min(u+step,it))].id; else MIDD=LAD[Math.min(hi,Math.max(d+step,it))].id;
+    }
     renderLadder();
   };
 }
 // перетаскиваемый разделитель между лестницей и правой панелью
-let LADW=(()=>{try{return +localStorage.getItem('pcLadW')||280;}catch(e){return 280;}})();
+let LADW=(()=>{try{return +localStorage.getItem('pcLadW')||440;}catch(e){return 440;}})();
 (function(){
   const dv=$('#lvdiv'), ld=$('#ladder');
   const set=w=>{const mx=Math.max(200,$('main').clientWidth-340); LADW=Math.max(200,Math.min(w,mx)); ld.style.width=LADW+'px';};
@@ -664,7 +689,7 @@ let LADW=(()=>{try{return +localStorage.getItem('pcLadW')||280;}catch(e){return 
     dv.onpointermove=ev=>set(w0+ev.clientX-x0);
     dv.onpointerup=dv.onpointercancel=()=>{dv.onpointermove=dv.onpointerup=dv.onpointercancel=null; dv.classList.remove('drag'); save();};
   };
-  dv.ondblclick=()=>{set(280);save();};
+  dv.ondblclick=()=>{set(440);save();};
   window.addEventListener('resize',()=>{if(!ld.classList.contains('hidden')) set(LADW);});
 })();
 // «просмотр»: у каждой страницы свой режим; здесь - для вкладки «Уровень» (на «Игроках» всегда все мнения)
@@ -676,7 +701,7 @@ paintPv();
 let LAST_ROWS=[];
 function renderSummary(){
   const box=$('#tab-sum');
-  if(!DATA){box.innerHTML='<p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p>';return;}
+  if(!DATA){box.innerHTML='<p class="hint">Выберите целевой уровень и границы слева.</p>';return;}
   const rows=Object.values(DATA.levels).map(l=>{
     const ps=DATA.players.filter(p=>!isEx(p)&&p.levels.includes(l.id)&&!isRm(p,l.id));
     const g={up:[],down:[],eq:[],unk:[]}, off={up:[],down:[],eq:[],unk:[]};   // off - не подтверждённые; eq (равны) в подсчётах не участвует
@@ -723,7 +748,7 @@ function renderSummary(){
      <div class="card unk"><b>${S.unk}</b><span>неизвестно</span></div>
      <div class="card"><b>${S.up+S.down+S.unk}</b><span>всего сравнений (игрок × уровень)</span></div>
    </div>
-   <div class="toolbar"><button id="btn-csv">Скачать CSV</button>
+   <div class="toolbar">
      <div class="dd-wrap">Уровни с равным процентом:
       <span class="dd" id="sort-dd"><button type="button" class="dd-btn">${SORT==='pos'?'по позиции':'по числу мнений'}<svg viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="dd-list hidden"><div class="dd-opt ${SORT==='cnt'?'on':''}" data-v="cnt">по числу мнений</div><div class="dd-opt ${SORT==='pos'?'on':''}" data-v="pos">по позиции</div></div></span></div></div>
@@ -733,8 +758,7 @@ function renderSummary(){
       <td class="n">${r.dec?`<b>${Math.round(r.share*100)}%</b> <small>(${r.g.up.length}:${r.g.down.length})</small>`:'—'}</td>
       <td>${chips(r)}</td></tr>`).join('')}
    </tbody></table>`;
-  $('#btn-csv').onclick=exportCsv;
-  const dd=$('#sort-dd'), ddList=dd.querySelector('.dd-list');
+    const dd=$('#sort-dd'), ddList=dd.querySelector('.dd-list');
   dd.querySelector('.dd-btn').onclick=()=>{const hid=ddList.classList.toggle('hidden');dd.classList.toggle('open',!hid);};
   ddList.onclick=e=>{const o=e.target.closest('.dd-opt');if(!o)return;SORT=o.dataset.v;try{localStorage.setItem('pcSort',SORT);}catch(err){}renderSummary();};
 }
@@ -776,17 +800,6 @@ function goRecord(p,l){
     const row=$(`#rows .row[data-id="${l}"]`);
     if(row){row.scrollIntoView({block:'center'});row.classList.add('flash');}
   });
-}
-
-function exportCsv(){
-  const q=s=>`"${String(s).replace(/"/g,'""')}"`;
-  const lines=[['level','players','higher','lower','unknown','percent_higher','higher_players','lower_players','unknown_players','equal_players'].join(',')];
-  for(const r of LAST_ROWS)
-    lines.push([q(`#${r.l.pos} ${r.l.name}`),r.total,r.g.up.length,r.g.down.length,r.g.unk.length,r.dec?Math.round(r.share*100):'',
-      q(r.g.up.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.down.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.unk.map(x=>x.name+pgs(x.prog)).join('; ')),q(r.g.eq.map(x=>x.name+pgs(x.prog)).join('; '))].join(','));
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv'}));
-  a.download=`pc_opinions_${DATA.target.pos}.csv`; a.click();
 }
 
 /* ---------- панель одной пары уровней (общая для вкладок «Мнения» и «Игроки») ---------- */
@@ -1442,17 +1455,20 @@ function tab(name){
   $('#tab-sum').classList.toggle('hidden',name!=='sum');
   $('#tab-op').classList.toggle('hidden',name!=='op');
   $('#tab-pl').classList.toggle('hidden',name!=='pl');
+  $('#v-sum').classList.toggle('on',name==='sum');
+  $('#v-op').classList.toggle('on',name==='op');
   $('#t-pl').classList.toggle('on',name==='pl');
   $('#t-level').classList.toggle('on',name!=='pl');
   $('#ladder').classList.toggle('hidden',name==='pl');
   $('#lvdiv').classList.toggle('hidden',name==='pl');
-  $('#levelbar').classList.toggle('hidden',name==='pl');
-  $('#pbar').classList.toggle('hidden',name==='pl');
+    $('#right').classList.toggle('hidden',name==='pl');
   if(name!=='pl') LVL=name;
   renderPbar();
 }
 let LVL='sum';   // что было открыто внутри «Уровня»: таблица (sum) или редактор игрока (op)
 $('#t-level').onclick=()=>{ if(TAB==='pl') go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();$('#tab-'+LVL).scrollTop=SCROLL[LVL]||0;}); };
+$('#v-sum').onclick=()=>{ if(TAB!=='sum') go(()=>{tab('sum');renderSummary();$('#tab-sum').scrollTop=SCROLL.sum;}); };
+$('#v-op').onclick=()=>{ if(TAB!=='op') go(()=>{tab('op');renderOpinions();$('#tab-op').scrollTop=SCROLL.op;}); };
 $('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
 
 /* ---------- переключатели источников ---------- */
@@ -1463,7 +1479,8 @@ function paintSrc(){              // подсвечиваем нажатые к�
   document.querySelectorAll('[data-rec]').forEach(b=>b.classList.toggle('on',REC[b.dataset.rec]));
 }
 const askReload=()=>{$('#status').textContent='нажмите «Обновить», чтобы применить';$('#status').className='';};
-document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{POS_SRC=b.dataset.pos;paintSrc();
+$('#f-ver').onchange=scheduleLoad;
+document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{POS_SRC=b.dataset.pos;paintSrc();renderLadder();
   // лист меняет номера уровней везде, поэтому применяем сразу (если уже не идёт загрузка)
   $('#btn-load').disabled?askReload():$('#btn-load').click();});
 document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{
@@ -1503,7 +1520,7 @@ async function poll(){
 $('#btn-load').onclick=async()=>{
   const body={target:+$('#f-target').value,top:+$('#f-top').value,bottom:+$('#f-bottom').value,
     verifier:$('#f-ver').checked,refresh:false,glob:REC.gl,pc:REC.pc,pos_src:POS_SRC,only22:ONLY22};
-  if(!body.target||!body.top||!body.bottom){$('#status').textContent='Заполните целевой и границы';return;}
+  if(!body.target||!body.top||!body.bottom){$('#status').textContent='Выберите целевой и границы слева';return;}
   await api('/api/load',body); poll();
 };
 /* ---------- синхронизация с GitHub ---------- */
@@ -1561,6 +1578,7 @@ syncPoll();
 (async()=>{
   const s=await api('/api/state');
   fillForm(s.params||s.last);
+  renderLadder();
   if(s.running) poll();
   else if(s.data) await setData(s.data);
   else if($('#f-target').value&&$('#f-top').value&&$('#f-bottom').value) $('#btn-load').click();   // обновляем сами при открытии
