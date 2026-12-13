@@ -466,7 +466,7 @@
   }
 
   // ------------------------------------------------------------ события-мнения (база мнений с датами и историей)
-  // Каждое мнение - отдельное событие {id, p: игрок, k: gt|eq|cm|rm|ex, a, b, c, d: дата и время мнения, from, fromText, s: m|y, v, x, ok, off, t, _t}.
+  // Каждое мнение - отдельное событие {id, p: игрок, k: gt|eq|cm|rm|ex|dt, a, b, c, d: дата и время мнения, from, fromText, s: m|y, v, x, ok, off, t, _t}.
   // События не удаляются: «отозванное» помечается off, поэтому видна вся история. Сливаются по id, побеждает больший _t.
   const EV_PATH = 'pc_opinion_log.json';
   const localEvents = () => load('pcEvents', {});
@@ -557,7 +557,12 @@
           try { return await loadYt(q.get('force') === '1'); } catch (e) { return { rows: [], error: e.message }; }
         case '/api/events': return { events: localEvents() };
         case '/api/player':   // все уровни игрока: [[id уровня, процент, видео], ...]
-          try { return { levels: await playerLevels(Number(q.get('id'))) }; } catch (e) { return { error: e.message }; }
+          try {
+            const levels = await playerLevels(Number(q.get('id'))), dates = {};
+            const yd = (await getData('yt_dates.json', { missingOk: true }).catch(() => null)) || {};
+            for (const [l, , v] of levels) { const d = v && yd[youtubeId(v)]; if (d) dates[l] = d; }
+            return { levels, dates };
+          } catch (e) { return { error: e.message }; }
         case '/api/playersearch':   // поиск игрока по нику
           try {
             const idx = await playersById(), s = (q.get('q') || '').trim().toLowerCase(), out = [];
