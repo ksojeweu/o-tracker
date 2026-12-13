@@ -528,7 +528,15 @@
           try {
             const { byPc, byGl } = await levelsIndex();
             const src = q.get('src') === 'gl' ? byGl : byPc;
-            return { levels: [...src.entries()].map(([pos, l]) => ({ pos, name: l.name || '?' })).sort((a, b) => a.pos - b.pos) };
+            const players = await getData('players.json');
+            const levels = [...src.entries()].map(([pos, l]) => {
+              const pcv = l.pc && l.pc.verifier, glv = l.gl && l.gl.verifier;
+              const vr = q.get('src') === 'gl' ? (glv || pcv) : (pcv || glv);
+              return { pos, name: l.name || '?', id: l.id,
+                video: (l.pc && l.pc.video) || (glv && glv.video) || null,
+                verifier: vr ? ((players[vr.key] || [])[0] || String(vr.key)) : null };
+            });
+            return { levels: levels.sort((a, b) => a.pos - b.pos) };
           } catch (e) { return { error: e.message }; }
         case '/api/catalog':   // все уровни: id -> [название, позиция в выбранном листе]
           try {
