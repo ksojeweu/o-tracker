@@ -4,7 +4,7 @@
 <title>o-tracker</title>
 <style>
 :root{color-scheme:dark;--bg:#18181b;--fg:#ececf0;--mut:#9a9aa3;--card:#232328;--line:#3a3a42;--acc:#818cf8;
---up:#fdba74;--upbg:#4a2a12;--down:#93c5fd;--downbg:#172554;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}
+--up:#f87171;--upbg:#4a1d20;--down:#4ade80;--downbg:#14351f;--warn:#fdba74;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
@@ -22,6 +22,7 @@ header,#levelbar,#pbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;
 #levelbar label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
 #levelbar .num{align-self:center}
 header button,#levelbar button,#pbar button{padding:3px 9px;border-radius:4px}
+#levelbar #btn-pv{margin-left:auto}
 header button.on,#levelbar button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .seg{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
 #btn-sync{width:26px;height:26px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
@@ -62,7 +63,29 @@ button:disabled{opacity:.5;cursor:default}
 nav{display:flex;align-self:stretch}
 header nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0 14px}
 header nav button.on{border-bottom-color:var(--acc);background:none;color:var(--fg)}
-main{flex:1;min-height:0;overflow:auto;padding:12px 16px}
+main{flex:1;min-height:0;display:flex;overflow:hidden;padding:0}
+#tab-sum,#tab-op,#tab-pl{flex:1;min-width:0;min-height:0;overflow:auto;padding:12px 16px}
+#ladder{flex:none;width:280px;min-width:200px;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px;container-type:inline-size}
+#lvdiv{flex:none;width:7px;cursor:col-resize;border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--bg);touch-action:none}
+#lvdiv:hover,#lvdiv.drag{background:color-mix(in srgb,var(--acc) 30%,var(--bg))}
+.lc{display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-left-width:3px;border-radius:4px;background:var(--card)}
+.lc .lp{flex:none;color:var(--mut);font-variant-numeric:tabular-nums}
+.lc .ln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc.sm{padding:3px 8px;font-size:12px;color:var(--mut)}
+.lc.md{padding:6px 8px}
+.lc.up{border-left-color:var(--up)}.lc.down{border-left-color:var(--down)}
+.lc .arr{flex:none;display:flex;flex-direction:column}
+.lc .arr button{padding:0 5px;height:13px;border:0;background:none;color:var(--mut);line-height:0;border-radius:2px}
+.lc .arr button:hover:not(:disabled){color:var(--fg);background:var(--line)}
+.lc .arr button:disabled{opacity:.25;cursor:default}
+.lc .arr svg{width:10px;height:10px}
+.lc.big{flex-direction:column;align-items:stretch;gap:6px;padding:8px;border-color:var(--acc);border-left-width:3px;background:color-mix(in srgb,var(--acc) 10%,var(--card))}
+.lc.big .th{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:3px;background:var(--bg)}
+.lc.big .hd{display:flex;gap:8px;align-items:baseline;min-width:0}
+.lc.big .ln{font-weight:600;font-size:14px}
+.lc.big .vf{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@container (max-width:230px){.lc.big .th{display:none}}
+.lc a{color:inherit}
 .hidden{display:none!important}
 .cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .card{background:var(--card);border-radius:10px;padding:10px 16px;min-width:130px}
@@ -104,20 +127,25 @@ a.chip:hover{text-decoration:underline}
 .row .ok:checked{border-color:currentColor}
 .row .ok:checked::after{opacity:1}
 .banner{background:var(--acc);color:#fff;padding:6px 10px;border-radius:8px;margin-bottom:8px}
-.row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .zone{display:flex;flex-direction:column;gap:6px;min-height:30px;border-radius:8px}
 .zone.over{outline:2px dashed #d97706;outline-offset:2px}
 .zlab{font-size:12px;opacity:.65;margin:4px 0 0}
 .row[draggable=true]{cursor:grab}
 .row.dragging{opacity:.4}
 .row.tgt{background:var(--tgt);border-color:#d97706;font-weight:600}
+.row.tgt .dztag{display:none;padding:0 8px;border-radius:99px;background:var(--fg);color:var(--bg);font-size:12px}
+.row.tgt[data-dz] .dztag{display:inline}
+.row.tgt[data-dz=up]{box-shadow:0 -3px 0 var(--up)}
+.row.tgt[data-dz=down]{box-shadow:0 3px 0 var(--down)}
+.row.tgt[data-dz=eq]{outline:2px dashed var(--acc);outline-offset:2px}
 .row.unkl{opacity:.65}
 .row.dragging{opacity:.3}
 .row.before{box-shadow:0 -3px 0 var(--acc)}
 .row.after{box-shadow:0 3px 0 var(--acc)}
 .grip{cursor:grab;color:var(--mut);user-select:none}
 .idx{width:22px;color:var(--mut);text-align:right;font-size:12px}
-.nm{flex:1}
+.nm{flex:1 1 150px;min-width:0}
 .row button{padding:1px 7px}
 .row button.act{background:var(--unkbg);border-color:var(--unk);color:var(--unk);font-weight:700}
 .sep{height:18px;display:flex;align-items:center;justify-content:center}
@@ -170,7 +198,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .ytb{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px}
 .ytb h4{margin:0 0 4px;font-size:13px}
 .hrow{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
-.hrow.cur{background:var(--upbg);padding-left:6px;border-radius:6px}
+.hrow.cur{background:color-mix(in srgb,var(--acc) 14%,transparent);padding-left:6px;border-radius:6px}
 .hrow.off{opacity:.45;text-decoration:line-through}
 .hrow .hb{float:right}
 .hrow .hb button{font-size:12px;padding:2px 8px}
@@ -180,7 +208,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .pp .frow{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0}
 .pp input.pc{width:100%;margin:4px 0}
 .okm{color:#2a9d4a;font-weight:700}
-.warn{color:var(--up)}
+.warn{color:var(--warn)}
 .map{width:100%;height:62vh;min-height:360px;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:none;cursor:grab;user-select:none;display:block;margin:8px 0}
 .map .mn rect{fill:var(--bg);stroke:var(--line);stroke-width:1.4;cursor:pointer}
 .map .mn text{fill:var(--fg);font:12.5px system-ui,sans-serif;pointer-events:none}
@@ -195,7 +223,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .me .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
 .map .me.yt .ln{stroke-dasharray:3 5;opacity:.85}
-.map .me.bad .ln{stroke:var(--up)}
+.map .me.bad .ln{stroke:var(--warn)}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
 .map .fx{pointer-events:none}
@@ -211,7 +239,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .srcs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;padding:2px;border:1px solid transparent;border-radius:6px}
 .pp .cmp .srcs label{display:inline-flex;align-items:center;gap:5px;margin:0;padding:2px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
 .sdot{display:inline-block;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px rgba(128,128,128,.7)}
-.pp .need{border-color:var(--up)!important;outline:1px solid var(--up)}
+.pp .need{border-color:var(--warn)!important;outline:1px solid var(--warn)}
 .pp button:disabled{opacity:.45;cursor:default}
 .modal .pp{border:0;padding:0;margin:0}
 </style></head>
@@ -234,6 +262,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <span class="seg">лист
     <button type="button" data-pos="pc">Pointercrate</button>
     <button type="button" data-pos="gl">Global</button></span>
+  <button type="button" id="btn-pv" title="просмотр: вкл — в итогах, редакторе и истории пары действуют все мнения по приоритету; выкл — только мнения с галочкой. Галочки не меняются">просмотр</button>
 </div>
 <div id="pbar">
   <button id="p-back" class="hidden" title="к таблице">← назад</button>
@@ -243,6 +272,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <button id="btn-note" class="hidden" title="комментарий об игроке">комментарий</button>
 </div>
 <main>
+  <aside id="ladder"></aside><div id="lvdiv" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div>
   <section id="tab-sum"><p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p></section>
   <section id="tab-op" class="hidden"></section>
   <section id="tab-pl" class="hidden"></section>
@@ -359,7 +389,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closePick();});
 // gt - «a сложнее b», eq - «a и b равны», cm - комментарий к уровню a, rm - рекорд на уровне a убран, ex - игрок вычеркнут из цели a.
 // События не удаляются: отозванное помечается off, поэтому история видна целиком. Мнения из описаний YouTube подмешиваются как «виртуальные».
 let EVS={}, EVV=0, CAT=null, CATSRC=null, YT=null;
-let YTPV=false;   // просмотр: считать все мнения из YouTube принятыми (только на экране, ничего не сохраняется)
+let PV=(()=>{try{return localStorage.getItem('pcView')==='1';}catch(e){return false;}})();   // просмотр (вкладка «Уровень»): вкл - действуют все мнения по приоритету, выкл - только с галочкой. Ничего не сохраняется в мнениях
 const MODEL=new Map();          // кеш: id игрока -> разобранные мнения (сбрасывается при любой правке)
 const tid=()=>DATA.target.id;
 const lvl=id=>id===tid()?DATA.target:DATA.levels[id];
@@ -493,9 +523,9 @@ function model(pid){
     if(e) eff.push(e);
   }
   eff.sort(cmpEv);
-  const all=solve(eff), ok=solve(eff.filter(e=>e.ok)), pv=solve(eff.filter(e=>e.ok||e.s==='y'));
+  const all=solve(eff), ok=solve(eff.filter(e=>e.ok));
   for(const g of pairs.values()) g.bad=!!g.eff&&(g.twoOk||all.rejected.has(g.eff.id));
-  m={pairs,cmt,rm,ex,all,ok,pv}; MODEL.set(pid,m); return m;
+  m={pairs,cmt,rm,ex,all,ok}; MODEL.set(pid,m); return m;
 }
 // отношение уровня L к уровню T по графу: 'up' - L сложнее, 'down' - легче, 'eq' - равны, null - неизвестно
 function relCore(G,T,L){
@@ -504,7 +534,7 @@ function relCore(G,T,L){
   return findPath(G,L,T,false)?'eq':null;
 }
 // Итоги: считаются только подтверждённые мнения (✓), остальные показываются зачёркнутыми. Порядок листа не подставляется
-const confRel=(p,l,real)=>relCore(model(p.id)[YTPV&&!real?'pv':'ok'],tid(),l);
+const confRel=(p,l,real)=>relCore(model(p.id)[PV&&!real?'all':'ok'],tid(),l);   // real: только настоящие галочки, без режима «просмотр»
 function rel(p,l){
   if(model(p.id).rm.has(l)) return 'x';
   return confRel(p,l)||relAll(p,l)||'unk';
@@ -590,6 +620,58 @@ async function ensureCat(){
 }
 
 
+
+/* ---------- левая колонка вкладки «Уровень»: лестница уровней (только ориентир, на таблицу не влияет) ---------- */
+const ytThumb=u=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/|embed\/|v\/))([\w-]{11})/.exec(u||'');return m?`https://i.ytimg.com/vi/${m[1]}/mqdefault.jpg`:null;};
+let MIDU=null, MIDD=null, MIDT=null;   // id выбранных средних уровней (null - по умолчанию: на одну позицию от целевого)
+const CHEV={up:'<svg viewBox="0 0 10 10"><path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            down:'<svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+function renderLadder(){
+  const box=$('#ladder');
+  if(!DATA){box.innerHTML='<p class="hint">Нет данных</p>';return;}
+  const L=[...Object.values(DATA.levels),DATA.target].sort((a,b)=>a.pos-b.pos), it=L.findIndex(l=>l.id===tid()), n=L.length;
+  if(MIDT!==tid()){MIDT=tid();MIDU=MIDD=null;}
+  const idx=id=>L.findIndex(l=>l.id===id);
+  let u=MIDU==null?it-1:idx(MIDU), d=MIDD==null?it+1:idx(MIDD);
+  u=u<0?it-1:u; d=d<0?it+1:d;
+  u=Math.max(0,Math.min(u,it)); d=Math.min(n-1,Math.max(d,it));   // верхний - только между верхней границей и целевым, нижний - между целевым и нижней
+  const name=l=>`<span class="lp">#${l.pos}</span><span class="ln" title="#${l.pos} ${esc(l.name)}">${esc(l.name)}</span>`;
+  const arr=(k,i,lo,hi)=>`<span class="arr"><button type="button" data-mid="${k}" data-d="-1" ${i<=lo?'disabled':''} title="на уровень выше в листе">${CHEV.up}</button><button type="button" data-mid="${k}" data-d="1" ${i>=hi?'disabled':''} title="на уровень ниже в листе">${CHEV.down}</button></span>`;
+  const T=DATA.target, th=ytThumb(T.video);
+  const big=`<div class="lc big">${th?`<a href="${esc(T.video)}" target="_blank" rel="noopener noreferrer" title="видео"><img class="th" src="${esc(th)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></a>`:''}
+    <div class="hd"><span class="lp">#${T.pos}</span><span class="ln">${esc(T.name)}</span></div>${T.verifier?`<div class="vf" title="верифер">верифер: ${esc(T.verifier)}</div>`:''}</div>`;
+  box.innerHTML=`<div class="lc sm up" title="верхняя граница">${name(L[0])}</div>
+    <div class="lc md up">${name(L[u])}${arr('u',u,0,it)}</div>${big}
+    <div class="lc md down">${name(L[d])}${arr('d',d,it,n-1)}</div>
+    <div class="lc sm down" title="нижняя граница">${name(L[n-1])}</div>`;
+  box.onclick=e=>{
+    const b=e.target.closest('button[data-mid]'); if(!b||b.disabled) return;
+    const k=b.dataset.mid, i=(k==='u'?u:d)+(+b.dataset.d);   // без зацикливания: на краях кнопка неактивна
+    if(k==='u') MIDU=L[Math.max(0,Math.min(i,it))].id; else MIDD=L[Math.min(n-1,Math.max(i,it))].id;
+    renderLadder();
+  };
+}
+// перетаскиваемый разделитель между лестницей и правой панелью
+let LADW=(()=>{try{return +localStorage.getItem('pcLadW')||280;}catch(e){return 280;}})();
+(function(){
+  const dv=$('#lvdiv'), ld=$('#ladder');
+  const set=w=>{const mx=Math.max(200,$('main').clientWidth-340); LADW=Math.max(200,Math.min(w,mx)); ld.style.width=LADW+'px';};
+  const save=()=>{try{localStorage.setItem('pcLadW',LADW);}catch(e){}};
+  set(LADW);
+  dv.onpointerdown=e=>{
+    dv.setPointerCapture(e.pointerId); dv.classList.add('drag');
+    const x0=e.clientX, w0=ld.offsetWidth;
+    dv.onpointermove=ev=>set(w0+ev.clientX-x0);
+    dv.onpointerup=dv.onpointercancel=()=>{dv.onpointermove=dv.onpointerup=dv.onpointercancel=null; dv.classList.remove('drag'); save();};
+  };
+  dv.ondblclick=()=>{set(280);save();};
+  window.addEventListener('resize',()=>{if(!ld.classList.contains('hidden')) set(LADW);});
+})();
+// «просмотр»: у каждой страницы свой режим; здесь - для вкладки «Уровень» (на «Игроках» всегда все мнения)
+function paintPv(){$('#btn-pv').classList.toggle('on',PV);}
+$('#btn-pv').onclick=()=>{PV=!PV; try{localStorage.setItem('pcView',PV?'1':'0');}catch(e){} paintPv(); renderSummary(); renderOpinions();};
+paintPv();
+
 /* ---------- вкладка «Итоги» ---------- */
 let LAST_ROWS=[];
 function renderSummary(){
@@ -632,15 +714,9 @@ function renderSummary(){
     return c.length?` <small title="${esc(c.map(x=>x.name+': '+x.cmt).join('\n'))}">💬${c.length}</small>`:'';
   };
   box.innerHTML=`
-   <p class="hint">Лист: ${DATA.src.pos==='gl'?'Global':'Pointercrate'} · рекорды: ${[DATA.src.pc&&'Pointercrate',DATA.src.gl&&'Global'].filter(Boolean).join(' + ')}<br>
-     ${DATA.only22.on?`Только 2.2+: отсеяно прохождений ${DATA.only22.old}, оставлено без известной даты ${DATA.only22.nodate}.<br>`:''}
-     Целевой: <b>#${T.pos} ${esc(T.name)}</b> · диапазон #${DATA.range[0]}–#${DATA.range[1]} ·
-     прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
-     <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>=</b> — равны (в подсчётах не участвует), <b>?</b> — по мнениям неизвестно.<br>
-     ${YTPV?'<b>Просмотр: все мнения из YouTube показаны как принятые, на самом деле они не подтверждены и ничего не сохранено.</b><br>':''}
-     <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой в редакторе игрока (нажмите на ник) и не считаются.<br>
-     Сортировка: сверху уровни, которые чаще «побеждают» целевой (доля ↑ среди ↑ и ↓), снизу — которые чаще проигрывают; ${SORT==='pos'?'при равной доле — по позиции в листе (выше тот, что ближе к топу)':'при равной доле выше тот, у кого больше мнений (6:3 выше 4:2)'}; уровни без единого мнения — в самом низу.<br>
-     Выделен уровень с ровно 50%; если такого нет — ближайшие к 50% сверху (больше) и снизу (меньше).</p>
+   <p class="hint">Лист: ${DATA.src.pos==='gl'?'Global':'Pointercrate'} · рекорды: ${[DATA.src.pc&&'Pointercrate',DATA.src.gl&&'Global'].filter(Boolean).join(' + ')} · диапазон #${DATA.range[0]}–#${DATA.range[1]}
+     ${DATA.only22.on?` · 2.2+: отсеяно ${DATA.only22.old}, без даты оставлено ${DATA.only22.nodate}`:''}<br>
+     Прошли целевой: ${DATA.totalCompleters}; с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`; вычеркнуто: ${exN}`:''}</p>
    <div class="cards">
      <div class="card up"><b>${S.up}</b><span>считают уровень выше целевого</span></div>
      <div class="card down"><b>${S.down}</b><span>считают уровень ниже целевого</span></div>
@@ -648,21 +724,16 @@ function renderSummary(){
      <div class="card"><b>${S.up+S.down+S.unk}</b><span>всего сравнений (игрок × уровень)</span></div>
    </div>
    <div class="toolbar"><button id="btn-csv">Скачать CSV</button>
-     <button id="btn-ytpv" class="${YTPV?'act':''}" title="посмотреть итоги, как если бы все мнения из YouTube были приняты. Галочки и статусы не меняются">${YTPV?'👁 YouTube принят (просмотр) — выключить':'👁 Принять все мнения YouTube (просмотр)'}</button>
      <div class="dd-wrap">Уровни с равным процентом:
       <span class="dd" id="sort-dd"><button type="button" class="dd-btn">${SORT==='pos'?'по позиции':'по числу мнений'}<svg viewBox="0 0 12 12"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <div class="dd-list hidden"><div class="dd-opt ${SORT==='cnt'?'on':''}" data-v="cnt">по числу мнений</div><div class="dd-opt ${SORT==='pos'?'on':''}" data-v="pos">по позиции</div></div></span></div></div>
-   <table><thead><tr><th>Уровень</th><th class="n">Игроков</th><th class="n">↑ выше</th><th class="n">↓ ниже</th><th class="n">? неизв.</th><th class="n">Перевес</th><th>Игроки</th></tr></thead><tbody>
+   <table><thead><tr><th>Уровень</th><th class="n">Игроков</th><th class="n">↑ выше</th><th class="n">↓ ниже</th><th class="n">? неизв.</th><th class="n" title="доля мнений «уровень выше целевого» среди ↑ и ↓; сверху те, что чаще «побеждают» целевой. Подсвечен уровень с ровно 50% (или ближайшие к 50%)">Перевес</th><th>Игроки</th></tr></thead><tbody>
    ${rows.map(r=>`<tr${mid.has(r)?` class="mid" title="${mid.get(r)}"`:''}><td>#${r.l.pos} ${esc(r.l.name)}${notes(r)}</td><td class="n">${r.total}</td>
       <td class="n">${r.g.up.length}</td><td class="n">${r.g.down.length}</td><td class="n">${r.g.unk.length}</td>
       <td class="n">${r.dec?`<b>${Math.round(r.share*100)}%</b> <small>(${r.g.up.length}:${r.g.down.length})</small>`:'—'}</td>
       <td>${chips(r)}</td></tr>`).join('')}
    </tbody></table>`;
   $('#btn-csv').onclick=exportCsv;
-  $('#btn-ytpv').onclick=async()=>{
-    if(!YTPV){try{await ensureYt();MODEL.clear();}catch(e){}}   // мнения YouTube должны быть загружены
-    YTPV=!YTPV; renderSummary();
-  };
   const dd=$('#sort-dd'), ddList=dd.querySelector('.dd-list');
   dd.querySelector('.dd-btn').onclick=()=>{const hid=ddList.classList.toggle('hidden');dd.classList.toggle('open',!hid);};
   ddList.onclick=e=>{const o=e.target.closest('.dd-opt');if(!o)return;SORT=o.dataset.v;try{localStorage.setItem('pcSort',SORT);}catch(err){}renderSummary();};
@@ -693,7 +764,7 @@ $('#tab-sum').onclick=e=>{   // клик по нику - редактор игр
 };
 $('#pop').onmouseenter=()=>clearTimeout(popTimer);
 $('#pop').onmouseleave=hideLater;
-$('main').addEventListener('scroll',hidePop);
+['#tab-sum','#tab-op','#tab-pl'].forEach(s=>$(s).addEventListener('scroll',hidePop));
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePop();});
 
 function goRecord(p,l){
@@ -782,13 +853,13 @@ function pairPanel(pid,a,b,nm,pre){
   const m=model(pid), g=m.pairs.get(pkey(a,b)), all=g?g.all:[];
   const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
   const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
-      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
+      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(G!==m.all&&!e.ok?' · не принято (нет галочки)':m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
       ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
       <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button>${e.s==='y'&&ytList.has(e.id)?` <button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</span></div>`;}).join('')
     :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
-  const r=relCore(m.all,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
+  const G=(TAB==='pl'||PV)?m.all:m.ok, r=relCore(G,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
   const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
     +(g&&g.newer?'<div class="banner">Есть новое мнение, не принятое: галочка стоит на более старом.</div>':'')
     +(g&&g.changed&&!g.bad&&!g.newer?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'');
@@ -822,11 +893,11 @@ function renderOpinions(){
   if(!DATA){box.innerHTML='<p class="hint">Сначала нажмите «Обновить».</p>';return;}
   if(!DATA.players.length){box.innerHTML='<p class="hint">Нет игроков с рекордами в диапазоне.</p>';return;}
   if(SEL==null||!DATA.players.some(p=>p.id===SEL)) SEL=DATA.players[0].id;
-  const pageScroll=$('main').scrollTop;
+  const pageScroll=$('#tab-op').scrollTop;
   box.innerHTML='<div id="editor"></div>';
   renderEditor(DATA.players.find(x=>x.id===SEL));
   renderPbar();
-  $('main').scrollTop=pageScroll;
+  $('#tab-op').scrollTop=pageScroll;
 }
 /* ---------- полоса над таблицей и редактором: поиск игрока, назад, ‹ ›, комментарий ---------- */
 const SCROLL={sum:0,op:0};   // где была прокрутка в таблице и в редакторе
@@ -848,7 +919,7 @@ function paintDrop(){
 const closeDrop=()=>{$('#pdrop').classList.add('hidden');};
 function openPlayer(id){   // открыть редактор игрока
   closeDrop(); $('#psearch').value=''; $('#psearch').blur();
-  go(()=>{SEL=id;OPEN=null;tab('op');renderOpinions();$('main').scrollTop=0;});
+  go(()=>{SEL=id;OPEN=null;tab('op');renderOpinions();$('#tab-op').scrollTop=0;});
 }
 function goPlayer(id){   // ник в редакторе -> этот игрок на вкладке «Игроки»
   go(()=>{PLSEL=String(id);MAPSEL=null;LINK=false;LINKSRC=null;plQ='';PLSEARCH=[];PLJUMP=true;tab('pl');renderPlayers();});
@@ -861,7 +932,7 @@ $('#psearch').onkeydown=e=>{
 };
 $('#pdrop').onclick=e=>{const el=e.target.closest('.pi');if(el)openPlayer(+el.dataset.p);};
 document.addEventListener('click',e=>{if(!e.target.closest('.pfind'))closeDrop();});
-$('#p-back').onclick=()=>go(()=>{tab('sum');renderSummary();$('main').scrollTop=SCROLL.sum;});
+$('#p-back').onclick=()=>go(()=>{tab('sum');renderSummary();$('#tab-sum').scrollTop=SCROLL.sum;});
 const step=d=>{const p=DATA&&DATA.players[curIndex()+d]; if(p) go(()=>{SEL=p.id;OPEN=null;renderOpinions();});};
 $('#p-prev').onclick=()=>step(-1);
 $('#p-next').onclick=()=>step(1);
@@ -872,16 +943,16 @@ function renderEditor(p){
   const others=p.levels.filter(l=>l!==T).sort((a,b)=>pos(a)-pos(b));
   const vis=others.filter(l=>!m.rm.has(l)), gone=others.filter(l=>m.rm.has(l));
   const tv=vurl(p,T);
-  let h=`<div class="row tgt"><span class="nm">★ ${esc(lname(T))}</span><small>целевой${tv?` · <a href="${esc(tv)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</small></div>`;
+  let h=`<div class="row tgt"><span class="nm">★ ${esc(lname(T))}</span><span class="dztag"></span><small>целевой${tv?` · <a href="${esc(tv)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</small></div>`;
   const rowOf=id=>{
     let h='';
-    const r=relAll(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;
+    const r=confRel(p,id), ra=relAll(p,id), conf=isConf(p,id,true), g=m.pairs.get(pkey(T,id)), e=g&&g.eff;   // r - что действует сейчас (зависит от «просмотра»), ra - по всем мнениям
     const vu=vurl(p,id), ttl=esc(lname(id))+esc(pgs(progOf(p,id)));
     const nmHtml=vu?`<a class="nm vl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео прохождения">${ttl} ▶</a>`:`<span class="nm" title="видео нет">${ttl}</span>`;
-    const info=e?`${srcT(e)} · ${esc(fmtD(e.d))}`:r?'по цепочке':'';
+    const info=e?`${srcT(e)} · ${esc(fmtD(e.d))}`:ra?'по цепочке':'';
     const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',eq:'eq'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
-    h+=`<div class="row" data-id="${id}" draggable="true" title="можно перетащить: выше / ниже целевого / равны">${nmHtml}
-      <span class="chip ${r||'unk'}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':r==='eq'?'= равен целевому':'? неизвестно'}</span>
+    h+=`<div class="row" data-id="${id}" draggable="true" title="перетащите выше целевого, на него или ниже — откроется окно с датой и источником">${nmHtml}
+      <span class="chip ${r||'unk'}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':r==='eq'?'= равен целевому':ra?`? не подтверждено (${({up:'↑ выше',down:'↓ ниже',eq:'= равен'})[ra]})`:'? неизвестно'}</span>
       <small class="mut">${info}</small>${g&&(g.bad||g.changed)?` <span class="warn" title="${g.bad?'противоречие':'про эту пару говорили разное'}">⚠</span>`:''}${g&&g.newer?' <span class="warn" title="есть новое мнение, не принятое">●</span>':''}
       ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('eq','=','этот уровень равен целевому')}
       <input type="checkbox" class="ok" data-id="${id}" ${(e?e.ok:conf)?'checked':''} ${e?'':'disabled'} title="${e?'подтвердить мнение вручную: без галочки оно не считается в итогах':'прямого мнения нет — подтверждать нечего'}">
@@ -895,16 +966,15 @@ function renderEditor(p){
     return h;
   };
   const grp={up:[],down:[],eq:[],unk:[]};
-  vis.forEach(id=>grp[relAll(p,id)||'unk'].push(id));   // vis уже по позициям
-  const zone=(z,lab)=>`<div class="zlab">${lab} (${grp[z].length})</div><div class="zone" data-zone="${z}">${grp[z].map(rowOf).join('')}</div>`;
+  vis.forEach(id=>grp[confRel(p,id)||'unk'].push(id));   // vis уже по позициям
+  // пустые группы не рисуем: куда перетаскивать, определяется по положению относительно целевого (см. ниже)
+  const zone=(z,lab)=>grp[z].length?`<div class="zlab">${lab} (${grp[z].length})</div><div class="zone" data-zone="${z}">${grp[z].map(rowOf).join('')}</div>`:'';
   h=zone('up','↑ Сложнее целевого')+h+zone('eq','= Равны целевому')+zone('down','↓ Легче целевого')+zone('unk','? Неизвестно');
   $('#editor').innerHTML=`
     <div class="toolbar"><button id="ed-nick" class="nick" title="открыть на вкладке «Игроки»">${esc(p.name)}</button> ${profileLink(p,'профиль ↗')}
       <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
     ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
-    <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ =</b> — записать новое ручное мнение (с датой и источником),
-      <b>перетащите</b> уровень выше, ниже или в «равны» — откроется то же окно с датой и источником, <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
     <div id="ytblock"></div>
     <div id="nlblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
@@ -925,13 +995,30 @@ function renderEditor(p){
   };
   let drag=null;   // перетаскивание: новое мнение только относительно целевого, без галочки
   rows.ondragstart=e=>{const r=e.target.closest&&e.target.closest('.row[data-id]'); if(!r) return; drag=+r.dataset.id; e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',String(drag)); r.classList.add('dragging');};
-  rows.ondragend=()=>{drag=null; rows.querySelectorAll('.dragging,.over').forEach(x=>x.classList.remove('dragging','over'));};
-  rows.ondragover=e=>{const z=e.target.closest('.zone'); if(drag==null||!z) return; e.preventDefault(); rows.querySelectorAll('.zone.over').forEach(x=>{if(x!==z)x.classList.remove('over');}); z.classList.add('over');};
-  rows.ondrop=e=>{
-    const z=e.target.closest('.zone'); if(drag==null||!z) return; e.preventDefault();
-    const id=drag, to=z.dataset.zone; drag=null;
-    if((relAll(p,id)||'unk')===to) return renderOpinions();
-    if(to==='unk'){$('#status').textContent='«Неизвестно» — это отсутствие мнений: отзовите их в истории 🕘';return renderOpinions();}
+  // Куда упал уровень, решает положение мышки относительно целевого: выше его (и выше группы «равны») - «сложнее»,
+  // на нём или на группе «равны» - «равен», ниже - «легче». Поэтому пустые группы рисовать не нужно.
+  const tgtRow=()=>rows.querySelector('.row.tgt');
+  const regionAt=y=>{
+    const t=tgtRow(); if(!t) return 'eq';
+    const tr=t.getBoundingClientRect(), ez=rows.querySelector('.zone[data-zone=eq]');
+    return y<tr.top?'up':y>(ez?ez.getBoundingClientRect().bottom:tr.bottom)?'down':'eq';
+  };
+  const TXT={up:'↑ сложнее целевого',eq:'= равен целевому',down:'↓ легче целевого'};
+  const mark=z=>{
+    const t=tgtRow(); rows.querySelectorAll('.zone.over').forEach(x=>x.classList.remove('over'));
+    if(!t) return;
+    if(!z){delete t.dataset.dz; return;}
+    t.dataset.dz=z; t.querySelector('.dztag').textContent=TXT[z];
+    if(z==='eq') rows.querySelector('.zone[data-zone=eq]')?.classList.add('over');
+  };
+  rows.ondragend=()=>{drag=null; mark(null); rows.querySelectorAll('.dragging').forEach(x=>x.classList.remove('dragging'));};
+  const box=$('#tab-op');   // ловим перетаскивание на всей правой панели, чтобы можно было бросить выше и ниже списка
+  box.ondragover=e=>{if(drag==null) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; mark(regionAt(e.clientY));};
+  box.ondragleave=e=>{if(!box.contains(e.relatedTarget)) mark(null);};
+  box.ondrop=e=>{
+    if(drag==null) return; e.preventDefault();
+    const id=drag, to=regionAt(e.clientY); drag=null; mark(null);
+    if((confRel(p,id)||'unk')===to) return renderOpinions();
     const [a,b]=to==='down'?[T,id]:[id,T];
     askOpinion(to==='eq'?`${lname(a)} равен ${lname(b)}`:`${lname(a)} сложнее ${lname(b)}`,o=>addStmt(p.id,{...o,kind:to==='eq'?'eq':'gt',a,b}),renderOpinions);
   };
@@ -1330,10 +1417,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||
 
 
 /* ---------- общее ---------- */
-function renderAll(){renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
+function renderAll(){renderLadder();renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
 /* ---------- кнопки браузера «назад» и «вперёд» ---------- */
 history.scrollRestoration='manual';
-const here=()=>({tab:TAB,sel:SEL,y:$('main').scrollTop});   // «где мы сейчас»
+const scr=()=>$('#tab-'+TAB);   // что сейчас прокручивается
+const here=()=>({tab:TAB,sel:SEL,y:scr().scrollTop});   // «где мы сейчас»
 // любой переход делаем через go(): она запоминает его в истории браузера
 function go(change){
   const old=here();
@@ -1345,24 +1433,26 @@ window.addEventListener('popstate',e=>{         // нажали «назад» �
   const s=e.state; if(!s||!DATA) return;
   SEL=s.sel; OPEN=null; filterQ='';
   tab(s.tab); renderOpinions(); renderSummary(); if(s.tab==='pl') renderPlayers();
-  $('main').scrollTop=s.y;
+  scr().scrollTop=s.y;
 });
 function tab(name){
   hidePop(); closeDrop();
-  if(name!==TAB) SCROLL[TAB]=$('main').scrollTop;
+  if(name!==TAB) SCROLL[TAB]=scr().scrollTop;
   TAB=name;
   $('#tab-sum').classList.toggle('hidden',name!=='sum');
   $('#tab-op').classList.toggle('hidden',name!=='op');
   $('#tab-pl').classList.toggle('hidden',name!=='pl');
   $('#t-pl').classList.toggle('on',name==='pl');
   $('#t-level').classList.toggle('on',name!=='pl');
+  $('#ladder').classList.toggle('hidden',name==='pl');
+  $('#lvdiv').classList.toggle('hidden',name==='pl');
   $('#levelbar').classList.toggle('hidden',name==='pl');
   $('#pbar').classList.toggle('hidden',name==='pl');
   if(name!=='pl') LVL=name;
   renderPbar();
 }
 let LVL='sum';   // что было открыто внутри «Уровня»: таблица (sum) или редактор игрока (op)
-$('#t-level').onclick=()=>{ if(TAB==='pl') go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();$('main').scrollTop=SCROLL[LVL]||0;}); };
+$('#t-level').onclick=()=>{ if(TAB==='pl') go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();$('#tab-'+LVL).scrollTop=SCROLL[LVL]||0;}); };
 $('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
 
 /* ---------- переключатели источников ---------- */
