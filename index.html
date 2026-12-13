@@ -480,11 +480,38 @@ const pgs=v=>v!=null?` (${v}%)`:'';
 const dpos=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return l.pos;const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:1e9;};
 const dname=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return `#${l.pos} ${l.name}`;const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
 
+// Два уровня с одним названием (например два Deimos): если у игрока пройдены оба, берём тот, чьё место в топе подходит к словам:
+// «A сложнее B» - A выше B в листе (и ближайший по месту), «равны» - ближайшие по месту. Если подходящего нет, остаётся как нашёл скрипт.
+let NAMEIDX=null, NAMEIDXSRC=null;
+function sameName(id){
+  if(!CAT) return [id];
+  if(NAMEIDXSRC!==CAT){NAMEIDX=new Map();for(const [i,c] of Object.entries(CAT)){const k=String(c[0]).trim().toLowerCase();if(!NAMEIDX.has(k))NAMEIDX.set(k,[]);NAMEIDX.get(k).push(+i);}NAMEIDXSRC=CAT;}
+  const c=CAT[id]; return c?NAMEIDX.get(String(c[0]).trim().toLowerCase())||[id]:[id];
+}
+function ownLevels(pid){
+  const s=new Set(((typeof PLV!=='undefined'&&PLV[+pid])||[]).map(x=>x[0]));
+  const p=DATA&&(DATA.players||[]).find(p=>String(p.id)===String(pid)); if(p) for(const l of p.levels||[]) s.add(l);
+  return s;
+}
+function fixDup(pid,a,b,k,own){
+  const pick=id=>{const c=sameName(id).filter(x=>own.has(x));return c.length>1?c:null;};
+  const ca=pick(a), cb=pick(b);
+  if(!ca&&!cb) return [a,b];
+  const ps=id=>{const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:1e9;};
+  let best=null;
+  for(const x of ca||[a]) for(const y of cb||[b]){
+    if(x===y) continue;
+    if(k==='gt'&&ps(x)>=ps(y)) continue;   // «сложнее» - выше в листе
+    const sc=Math.abs(ps(x)-ps(y)); if(!best||sc<best.sc) best={x,y,sc};
+  }
+  return best?[best.x,best.y]:[a,b];
+}
 function ytEvs(pid){   // мнения из описаний видео -> виртуальные события
-  const rows=(YT&&YT.by.get(String(pid)))||[];
+  const rows=(YT&&YT.by.get(String(pid)))||[], own=ownLevels(pid);
   return rows.filter(r=>r.verdict==='harder'||r.verdict==='equal').map(r=>{const k=r.verdict==='equal'?'eq':'gt';
-    return {id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${k}`,
-      p:pid,k,a:r.level_id,b:r.other_id,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0};});
+    const [la,lb]=fixDup(pid,r.level_id,r.other_id,k,own);
+    return {id:`y:${pid}:${String(r.video||'').slice(-11)}:${la}:${lb}:${k}`,
+      p:pid,k,a:la,b:lb,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0};});
 }
 /* ---------- отключение списков из YouTube ---------- */
 // Настройка - это тоже событие (k:'nl'), поэтому сохраняется и синхронизируется вместе с мнениями.
@@ -1279,7 +1306,7 @@ async function fillYt(p){
 /* ---------- вкладка «Игроки»: основа всех мнений. Карта уровней игрока (сверху самый сложный) ---------- */
 let PLSEL=null, plQ='', PLINFO={}, PLSEARCH=[], plRun=0, plTimer=null, MAPSEL=null, PLJUMP=false;
 const PLV={}, PLVD={}, MAPV={}, MAPST={};   // PLV - уровни игрока, MAPV - положение карты (сдвиг и масштаб), MAPST - раскладка карты
-const MW=176, MH=34, ROWH=104, GAPX=16;
+const MW=250, MH=36, ROWH=104, GAPX=16;
 const catName=id=>{const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
 const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 
@@ -1333,7 +1360,6 @@ function mapUnits(pid,nodes){
 const STEP=84, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
 const GL=6, PX=MW+2*PAD+GL, LAYV=2;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='';
-try{MAPMODE=localStorage.getItem('pcMapMode')==='free'?'free':'block';}catch(e){}
 const MAPPOS={};
 function loadPos(pid){
   if(!MAPPOS[pid]){try{MAPPOS[pid]=JSON.parse(localStorage.getItem('pcMap:'+pid));}catch(e){} if(!MAPPOS[pid]||MAPPOS[pid].v!==LAYV) MAPPOS[pid]={n:{},k:{}};}   // старая раскладка (другая версия) не подходит - кладём заново
@@ -1503,7 +1529,7 @@ function mapDraw(pid){
   for(const [id,pt] of P){
     const n=byId.get(id), sel=MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id;
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
-    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="21">${esc(trunc(label,n.pct!=null&&n.pct<100?19:24))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
+    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
   return ed+nd;
 }
@@ -1540,7 +1566,7 @@ function nodePanel(pid,id){
       <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br><span class="mut">${srcT(e)} · ${esc(fmtD(e.d))}${g.changed||g.bad?' · ⚠':''}</span></div></div>`;}).join('')||'<div class="mut">пока нет</div>'}
     <div class="toolbar"><button data-nd="rm">${m.rm.has(id)?'Вернуть рекорд':'Убрать рекорд (не засчитывать)'}</button></div></div>`;
 }
-const MAPHELP='Выше — сложнее, равные стоят рядом; высота без линий ничего не значит. Потяните за уровень, чтобы передвинуть (выше более сложного не поднять), в режиме «Блоки» за рамку двигается весь блок. За точку на уровне — новое мнение: верх и низ «сложнее», бока «равны». Клик — панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, фон — сдвиг.';
+const MAPHELP='Выше — сложнее, равные стоят рядом; высота без линий ничего не значит. Потяните за уровень, чтобы передвинуть (выше более сложного не поднять), за рамку двигается весь блок. За точку на уровне — новое мнение: верх и низ «сложнее», бока «равны». Клик — панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, фон — сдвиг.';
 let HELPOPEN=false;
 function mapSide(pid){
   if(!MAPSEL) return '';
@@ -1748,7 +1774,7 @@ async function renderPlayers(){
     if(PLSEL!=null&&!(PLSEL in PLINFO)){const r=await api('/api/players?ids='+PLSEL);fromApi(r);if(!(PLSEL in PLINFO))PLINFO[PLSEL]={name:'игрок '+PLSEL,pc:[],gl:null,full:true};}
     if(PLSEL!=null&&!PLINFO[PLSEL].full) fromApi(await api('/api/players?ids='+PLSEL));   // для ссылок на профили
     const pid=PLSEL!=null?Number(PLSEL):null;
-    if(pid!=null&&!(pid in PLV)){const r=await api('/api/player?id='+pid);PLV[pid]=r.levels||[];PLVD[pid]=r.dates||{};}
+    if(pid!=null&&!(pid in PLV)){const r=await api('/api/player?id='+pid);PLV[pid]=r.levels||[];PLVD[pid]=r.dates||{};MODEL.clear();}
     if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
     const list=items.map(e=>`<div class="pi plg ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small title="${e.note?'есть комментарий':''}">${e.note?'•':''}</small><small>${e.man||''}</small><small>${e.yt||''}</small></div>`).join('');
     let detail='<p class="hint" style="padding:12px">Найдите игрока по нику слева.</p>';
@@ -1758,7 +1784,7 @@ async function renderPlayers(){
       const links=(info.gl!=null?plink('https://demonlist.org/profile/'+encodeURIComponent(info.gl),'GL','профиль на Global Demonlist'):'')
         +pcs.map((id,i)=>plink('https://pointercrate.com/demonlist/statsviewer?player='+encodeURIComponent(id),pcs.length>1?'PC '+(i+1):'PC','профиль на Pointercrate')).join('');
       detail=`<div class="plrow"><h3>${esc(info.name)}</h3>${links}<span class="notewrap"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><span class="mut" title="уровней на карте">уровней: ${mapNodes(pid).length}</span></div>
-        <div class="plrow"><span class="modes"><button data-mode="block" class="${MAPMODE==='block'?'on':''}" title="связанные уровни в рамках, рамка двигается целиком">Блоки</button><button data-mode="free" class="${MAPMODE==='free'?'on':''}" title="без рамок">Свободно</button></span>
+        <div class="plrow">
           <button id="mz-redo" title="забыть свою расстановку">Разложить заново</button><input type="search" id="mz-find" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">${listBlock(pid)}</div>
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту">вписать</button></div>
@@ -1781,7 +1807,6 @@ async function renderPlayers(){
       bindMap(pid);
       const help=box.querySelector('.help'); help.ontoggle=()=>{HELPOPEN=help.open;};
       bindListBlock(box);
-      box.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{MAPMODE=b.dataset.mode;try{localStorage.setItem('pcMapMode',MAPMODE);}catch(e){} renderPlayers();});
       $('#mz-redo').onclick=()=>{
         UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
         delete MAPV[pid]; renderPlayers();
