@@ -227,7 +227,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #pop .hl:hover{color:var(--acc);text-decoration:underline}
 .row.flash{animation:flash 1.8s}
 @keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 3px transparent}}
-.pcard{background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px}
+.pcard{background:var(--card);border-radius:4px;padding:10px 14px;margin-bottom:10px}
 .pcard h4{margin:0 0 6px;font-size:14px}
 .pcard ol{margin:4px 0 8px;padding-left:22px}
 .pcard li.tg{color:var(--acc);font-weight:600}
@@ -245,7 +245,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .hrow .hb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .hrow .hb button{font-size:12px;padding:2px 8px}
 .hl2{margin:10px 0 4px;font-weight:600;font-size:13px}
-.pp{border:1px dashed var(--line);border-radius:10px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
+.pp{border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
 .pp .cmp label{display:block;margin:3px 0}
 .pp .frow{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0}
 .pp input.pc{width:100%;margin:4px 0}
@@ -278,12 +278,43 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .fx .tag.none rect{fill:var(--mut)}
 .map marker.ok path{fill:#2a9d4a}.map marker.un path,.map marker.yt path{fill:var(--mut)}
 .chip.eq{background:var(--unkbg);color:var(--fg)}
-.srcs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;padding:2px;border:1px solid transparent;border-radius:6px}
-.pp .cmp .srcs label{display:inline-flex;align-items:center;gap:5px;margin:0;padding:2px 8px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
 .sdot{display:inline-block;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px rgba(128,128,128,.7)}
-.pp .need{border-color:var(--warn)!important;outline:1px solid var(--warn)}
 .pp button:disabled{opacity:.45;cursor:default}
-.modal .pp{border:0;padding:0;margin:0}
+.modal .pp,.pcard .pp{border:0;padding:0;margin:0;background:none}
+.pp button,.hrow button{border-radius:4px}
+.ico{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib{width:24px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;color:var(--mut)}
+.ib.tick[aria-pressed=true]{color:var(--down);border-color:var(--down);background:var(--downbg)}
+.pp .tick{margin-right:6px}
+.hrow .acts{float:right;display:flex;gap:4px;margin:0 0 4px 8px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;font-weight:600}
+.vs-a{text-align:right}
+.pp .vs-sign{width:34px;height:28px;padding:0;font-size:16px;font-weight:700;color:var(--acc)}
+.vs-say{text-align:center;color:var(--mut);font-size:12px;margin:2px 0 8px}
+.fline{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:8px;margin:4px 0;color:var(--mut)}
+.pp .sel{width:100%;height:28px;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);color:var(--fg)}
+.sel .val{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.sel .val.empty{color:var(--mut)}
+.pp input[type=text]{padding:4px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg)}
+.xpop{position:fixed;z-index:60;background:var(--card);border:1px solid var(--line);border-radius:4px;padding:4px;color:var(--fg);font-weight:400}
+.xpop[hidden]{display:none}
+.xpop button{border-color:transparent;background:none}
+.menu{display:flex;flex-direction:column;min-width:170px}
+.pp .menu button{display:flex;align-items:center;gap:8px;text-align:left;padding:4px 10px}
+.menu b{width:12px;text-align:center}
+.cal{width:232px}
+.cal-head{display:flex;align-items:center;gap:2px}
+.cal-head b{flex:1;text-align:center}
+.pp .cal-head button{width:24px;padding:2px 0}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;margin:4px 0;text-align:center}
+.cal-grid small{color:var(--mut)}
+.pp .cal-grid button{padding:3px 0}
+.pp .cal-grid button.today{border-color:var(--line)}
+.pp .cal-grid button.on{background:var(--acc);color:#fff}
+.pp .xpop button:hover{border-color:var(--acc)}
+.cal-foot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.cal-t{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 6px}
+.pp .need{border-color:var(--warn)!important;outline:1px solid var(--warn)}
 </style></head>
 <body>
 <header>
@@ -852,7 +883,7 @@ function goRecord(p,l){
 const relLabel=(e,nm)=>e.k==='eq'?`${nm(e.a)} равен ${nm(e.b)}`:`${nm(e.a)} сложнее ${nm(e.b)}`;
 const findEv=(pid,id)=>{for(const g of model(pid).pairs.values()) for(const e of g.all) if(e.id===id) return e;return null;};
 // источники ручного мнения и их цвета
-const FROM={ytd:['описание ютуба','#e5484d'],ds:['лс в дискорде','#2b3f8f'],tg:['лс в тг','#54b8f0'],pl:['плейлист в ютубе','#f2c31b'],pros:['взято из DL Pros','#ffffff'],other:['другое','#30a46c']};
+const FROM={ytd:['описание ютуба','#e5484d'],ds:['лс в дискорде','#5865d8'],tg:['лс в тг','#54b8f0'],pl:['плейлист в ютубе','#f2c31b'],pros:['взято из DL Pros','#ffffff'],other:['другое','#30a46c']};
 const sdot=k=>`<i class="sdot" style="background:${FROM[k][1]}"></i>`;
 const fmtD=d=>d?String(d).replace('T',' '):'без даты';
 const srcT=e=>{
@@ -860,34 +891,124 @@ const srcT=e=>{
   return FROM[e.from]?`${sdot(e.from)} ${esc(e.from==='other'?'другое: '+(e.fromText||''):FROM[e.from][0])}`:'вручную';
 };
 const nowLocal=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
-let formN=0;
-// поля нового мнения. rels: варианты [значение, подпись] (пусто - что сравниваем, уже решено)
-function opFields(rels,sel){
-  const n=++formN;
-  return `${(rels||[]).map(([v,t])=>`<label><input type="radio" name="rel${n}" class="prel" value="${v}" ${sel===v?'checked':''}> ${esc(t)}</label>`).join('')}
-    <div class="frow"><label>дата и время <input type="datetime-local" class="pd"></label><button type="button" data-pp="now">сейчас</button></div>
-    <div class="srcs">${Object.keys(FROM).map(k=>`<label><input type="radio" name="from${n}" class="pf-from" value="${k}">${sdot(k)}${FROM[k][0]}</label>`).join('')}</div>
+// значки одного линейного стиля
+const ico=d=>`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICO={ok:ico('M3 8.5l3.5 3.5L13 4.5'),x:ico('M4 4l8 8M12 4l-8 8'),back:ico('M6 3L3 6l3 3M3 6h6.5a3.5 3.5 0 010 7H7'),
+  down:ico('M4 6l4 4 4-4'),cal:ico('M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3')};
+const SIGN={ab:'>',eq:'=',ba:'<'}, WORD={ab:'сложнее',eq:'равен',ba:'легче'};
+const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+const two=n=>String(n).padStart(2,'0');
+// поля нового мнения. names: [первый уровень, второй] (пусто - что сравниваем, уже решено); sel: 'ab' | 'eq' | 'ba'
+function opFields(names,sel){
+  const rel=sel||'eq';
+  const cmp=names?`<div class="vs">
+      <span class="vs-a">${esc(names[0])}</span>
+      <div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN[rel])}</button>
+        <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
+      <span class="vs-b">${esc(names[1])}</span>
+      <input type="hidden" class="prel" value="${rel}">
+    </div><div class="vs-say">первый <b>${WORD[rel]}</b></div>`:'';
+  return `${cmp}
+    <div class="fline"><span>Дата</span><div class="fld date">
+      <button type="button" class="sel datebtn" data-x="cal"><span class="val empty">дд.мм.гггг, чч:мм</span>${ICO.cal}</button>
+      <div class="xpop cal" hidden></div><input type="hidden" class="pd"></div></div>
+    <div class="fline"><span>Источник</span><div class="fld">
+      <button type="button" class="sel srcs" data-x="open"><span class="val empty">не выбран</span>${ICO.down}</button>
+      <div class="xpop menu" hidden>${Object.keys(FROM).map(k=>`<button type="button" data-x="from" data-v="${k}">${sdot(k)}${esc(FROM[k][0])}</button>`).join('')}</div>
+      <input type="hidden" class="pf-from"></div></div>
     <input type="text" class="po pc hidden" placeholder="что за источник (обязательно)">
     <input type="text" class="pc pv" placeholder="ссылка (необязательно)">
     <input type="text" class="pc pcm" placeholder="комментарий (необязательно)">
-    <label><input type="checkbox" class="pok"> подтверждено (учитывать в итогах)</label>`;
+    <button type="button" class="ib tick" data-x="ok" aria-pressed="false" title="галочка: учитывать в итогах">${ICO.ok}</button>
+    <input type="checkbox" class="pok hidden">`;
 }
-const readForm=root=>({rel:(root.querySelector('.prel:checked')||{}).value,date:root.querySelector('.pd').value,
-  from:(root.querySelector('.pf-from:checked')||{}).value,fromText:root.querySelector('.po').value,
+
+// --- выпадающие списки и календарь
+const closePops=()=>document.querySelectorAll('.xpop').forEach(p=>p.hidden=true);
+function placePop(btn,pop){   // под кнопкой, а если снизу не влезает - над ней
+  pop.hidden=false;
+  const r=btn.getBoundingClientRect(), w=pop.offsetWidth, h=pop.offsetHeight;
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';
+  pop.style.top=(r.bottom+h+6<=innerHeight?r.bottom+4:Math.max(8,r.top-h-4))+'px';
+}
+// выбранные день и время лежат в data-day и data-time поля даты; ym - какой месяц открыт
+function drawCal(f){
+  const [y,m]=f.dataset.ym.split('-').map(Number);
+  const skip=(new Date(y,m-1,1).getDay()+6)%7, count=new Date(y,m,0).getDate(), today=nowLocal().slice(0,10);
+  let days='<i></i>'.repeat(skip);
+  for(let d=1;d<=count;d++){
+    const v=`${y}-${two(m)}-${two(d)}`;
+    days+=`<button type="button" data-x="day" data-v="${v}" class="${v===f.dataset.day?'on':''}${v===today?' today':''}">${d}</button>`;
+  }
+  f.querySelector('.cal').innerHTML=`<div class="cal-head">
+      <button type="button" data-x="month" data-v="-12" title="год назад">«</button><button type="button" data-x="month" data-v="-1" title="месяц назад">‹</button>
+      <b>${MONTHS[m-1]} ${y}</b>
+      <button type="button" data-x="month" data-v="1" title="месяц вперёд">›</button><button type="button" data-x="month" data-v="12" title="год вперёд">»</button></div>
+    <div class="cal-grid">${['пн','вт','ср','чт','пт','сб','вс'].map(n=>`<small>${n}</small>`).join('')}${days}</div>
+    <div class="cal-foot"><input type="time" class="cal-t" value="${f.dataset.time||''}" title="время"><button type="button" data-pp="now">сейчас</button></div>`;
+}
+function syncDate(f){   // дата считается заполненной, только когда есть и день, и время
+  const {day,time}=f.dataset, val=f.querySelector('.val');
+  f.querySelector('.pd').value=day&&time?`${day}T${time}`:'';
+  const dm=day?day.split('-').reverse().join('.'):'';
+  val.textContent=day&&time?`${dm}, ${time}`:day?`${dm}, укажите время`:time?`выберите день, ${time}`:'дд.мм.гггг, чч:мм';
+  val.classList.toggle('empty',!(day||time));
+  checkForm(f.closest('.pp'));
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-x]'); if(!b) return;
+  const root=b.closest('.pp'), f=b.closest('.fld'), act=b.dataset.x, v=b.dataset.v;
+  if(act==='open'||act==='cal'){
+    const pop=f.querySelector('.xpop'), was=!pop.hidden;
+    closePops(); if(was) return;
+    if(act==='cal'){f.dataset.ym=(f.dataset.day||nowLocal()).slice(0,7); drawCal(f);}
+    placePop(b,pop);
+  }else if(act==='rel'){
+    f.closest('.vs').querySelector('.prel').value=v;
+    f.querySelector('.vs-sign').textContent=SIGN[v];
+    root.querySelector('.vs-say b').textContent=WORD[v];
+    closePops(); checkForm(root);
+  }else if(act==='from'){
+    f.querySelector('.pf-from').value=v;
+    const val=f.querySelector('.val'); val.innerHTML=sdot(v)+esc(FROM[v][0]); val.classList.remove('empty');
+    closePops(); checkForm(root);
+  }else if(act==='ok'){
+    const c=root.querySelector('.pok'); c.checked=!c.checked; b.setAttribute('aria-pressed',c.checked);
+  }else if(act==='month'){
+    const [y,m]=f.dataset.ym.split('-').map(Number), d=new Date(y,m-1+Number(v),1);
+    f.dataset.ym=`${d.getFullYear()}-${two(d.getMonth()+1)}`; drawCal(f);
+  }else if(act==='day'){
+    f.dataset.day=v; drawCal(f); syncDate(f);
+  }
+});
+document.addEventListener('input',e=>{
+  if(!e.target.classList.contains('cal-t')) return;
+  const f=e.target.closest('.fld'); f.dataset.time=e.target.value; syncDate(f);
+});
+// клик мимо, прокрутка панели и Esc закрывают только выпадающий список, а не всё окно
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.fld')) closePops();},true);
+document.addEventListener('scroll',e=>{if(!(e.target.closest&&e.target.closest('.xpop'))) closePops();},true);
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.xpop:not([hidden])')){e.stopPropagation();closePops();}},true);
+const readForm=root=>({rel:(root.querySelector('.prel')||{}).value,date:root.querySelector('.pd').value,
+  from:root.querySelector('.pf-from').value,fromText:root.querySelector('.po').value,
   v:root.querySelector('.pv').value,c:root.querySelector('.pcm').value,ok:root.querySelector('.pok').checked});
 // пока не заполнены дата, источник (и пояснение для «другое») - сохранить нельзя, пустое подсвечено
 function checkForm(root){
   const o=readForm(root), needRel=!!root.querySelector('.prel')&&!o.rel, needText=o.from==='other'&&!o.fromText.trim();
   root.querySelector('.po').classList.toggle('hidden',o.from!=='other');
   root.querySelector('.po').classList.toggle('need',needText);
-  root.querySelector('.pd').classList.toggle('need',!o.date);
+  root.querySelector('.datebtn').classList.toggle('need',!o.date);
   root.querySelector('.srcs').classList.toggle('need',!o.from);
   const bad=needRel||!o.date||!o.from||needText;
   root.querySelector('[data-pp=save]').disabled=bad;
   return !bad;
 }
 ['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const r=e.target.closest&&e.target.closest('.pp'); if(r&&r.querySelector('.pd')) checkForm(r);}));
-function formNow(b){const r=b.closest('.pp'); r.querySelector('.pd').value=nowLocal(); checkForm(r);}
+function formNow(b){
+  const f=b.closest('.pp').querySelector('.fld.date');
+  [f.dataset.day,f.dataset.time]=nowLocal().split('T');
+  syncDate(f); closePops();
+}
 // окно с той же формой (после перетаскивания); Esc, «Отмена» или клик мимо - ничего не записывается
 function closeAsk(){const m=$('#ask'); if(m){m.remove(); return true;} return false;}
 function askOpinion(title,onSave,onCancel){
@@ -913,19 +1034,20 @@ function pairPanel(pid,a,b,nm,pre){
   const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
   const G=(TAB==='pl'||PV)?m.all:m.ok;   // какие мнения действуют; нужно уже в истории ниже
   const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
-      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(G!==m.all&&!e.ok?' · не принято (нет галочки)':m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
+      <span class="acts"><button class="ib tick" data-pp="ok" data-id="${esc(e.id)}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button><button class="ib" data-pp="off" data-id="${esc(e.id)}" title="${e.off?'вернуть мнение':'отозвать мнение'}">${e.off?ICO.back:ICO.x}</button></span>
+      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(G!==m.all&&!e.ok?' · не принято (нет галочки)':m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
       ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
-      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button>${e.s==='y'&&ytList.has(e.id)?` <button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</span></div>`;}).join('')
+      ${e.s==='y'&&ytList.has(e.id)?`<span class="hb"><button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button></span>`:''}</div>`;}).join('')
     :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
   const r=relCore(G,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
   const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
     +(g&&g.newer?'<div class="banner">Есть новое мнение, не принятое: галочка стоит на более старом.</div>':'')
     +(g&&g.changed&&!g.bad&&!g.newer?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'');
-  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">${esc(nm(a))} ⟷ ${esc(nm(b))}: история мнений</div>${hist}${chain}
-    <div class="hl2">Новое мнение (ручное)</div>
-    <div class="cmp">${opFields([['ab',`${nm(a)} сложнее ${nm(b)}`],['ba',`${nm(b)} сложнее ${nm(a)}`],['eq',`${nm(a)} равен ${nm(b)}`]],pre)}
+  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">История мнений</div>${hist}${chain}
+    <div class="hl2">Новое мнение</div>
+    <div class="cmp">${opFields([nm(a),nm(b)],pre)}
       <button data-pp="save" disabled>Сохранить мнение</button></div></div>`;
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
@@ -1484,7 +1606,7 @@ async function renderPlayers(){
     }
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0, sideY=$('#mapside')?$('#mapside').scrollTop:0;
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
-    box.innerHTML=`<div class="cols"><div class="plcol">${ytHint}<input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}"><div class="plg plhead"><span>игрок</span><small></small><small title="ваши мнения">мои</small><small title="мнения из YouTube">YT</small></div><div id="pllist">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div class="vdiv" data-split="list" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div><div class="plmain">${detail}</div></div>`;
+    box.innerHTML=`<div class="cols"><div class="plcol">${ytHint}<input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}"><div class="plg plhead"><span>игрок</span><small></small><small title="ваши мнения">мои</small><small title="автоматические мнения (из YouTube)">авто</small></div><div id="pllist">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div class="vdiv" data-split="list" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div><div class="plmain">${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
     if($('#mapside')) $('#mapside').scrollTop=sideY;
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
@@ -1625,7 +1747,7 @@ async function fetchOps(){
   OPS=await api('/api/opinions');
   EVS=(await api('/api/events')).events||{}; EVV++; MODEL.clear();
 }
-const userIdle=()=>{const a=document.activeElement;return !$('#ask')&&!(a&&a.closest&&a.closest('.pp'))&&dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
+const userIdle=()=>{const a=document.activeElement;return !$('#ask')&&!$('.xpop:not([hidden])')&&!(a&&a.closest&&a.closest('.pp'))&&dragId==null&&Date.now()-LASTEDIT>3000&&!(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type==='text')));};
 async function syncPoll(){
   try{
     const st=await api('/api/sync'); paintSync(st);
