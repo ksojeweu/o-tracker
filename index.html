@@ -369,6 +369,32 @@ function ytEvs(pid){   // мнения из описаний видео -> ви�
     return {id:`y:${pid}:${String(r.video||'').slice(-11)}:${r.level_id}:${r.other_id}:${k}`,
       p:pid,k,a:r.level_id,b:r.other_id,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0};});
 }
+/* ---------- отключение списков из YouTube ---------- */
+// Настройка - это тоже событие (k:'nl'), поэтому сохраняется и синхронизируется вместе с мнениями.
+// v - id видео или '*' (все списки игрока). Мнения с ✓ остаются: вы подтвердили их сами.
+const vidOf=e=>String(e.v||'').slice(-11);
+const nlId=(pid,v)=>`nl:${pid}:${v}`;
+const listOff=(pid,v)=>{const e=EVS[nlId(pid,v)];return !!e&&!e.off;};
+const setListOff=(pid,v,on)=>putEv({id:nlId(pid,v),p:pid,k:'nl',a:0,c:v,d:today(),s:'m',off:!on});
+const bannedList=(pid,e)=>e.src==='список'&&(listOff(pid,'*')||listOff(pid,vidOf(e)));
+let NLOPEN=false;   // раскрыт ли блок «Списки из YouTube»
+function listBlock(pid){
+  const by=new Map();
+  for(const e of ytEvs(pid)) if(e.src==='список'){const v=vidOf(e); if(!by.has(v)) by.set(v,{e,n:0}); by.get(v).n++;}
+  if(!by.size) return '';
+  const all=listOff(pid,'*');
+  const items=[...by].sort((a,b)=>String(b[1].e.d).localeCompare(String(a[1].e.d))).map(([v,{e,n}])=>`<div>${esc(fmtD(e.d))} · ${e.vl!=null?esc(dname(e.vl)):'видео'} · пар: ${n}
+    ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}
+    <button data-nl="${esc(v)}" ${all?'disabled':''}>${listOff(pid,v)?'включить':'отключить'}</button>${listOff(pid,v)?' <span class="mut">отключён</span>':''}</div>`).join('');
+  return `<details class="nlbox" data-p="${pid}" ${NLOPEN?'open':''}><summary>Списки из YouTube: ${by.size}${all?' (все отключены)':''}</summary>
+    <div><button data-nl="*">${all?'включить все списки игрока':'отключить все списки игрока'}</button></div>${items}</details>`;
+}
+function bindListBlock(root){
+  const box=root.querySelector('.nlbox'); if(!box) return;
+  const pid=+box.dataset.p;
+  box.ontoggle=()=>{NLOPEN=box.open;};
+  box.onclick=e=>{const b=e.target.closest('button[data-nl]'); if(!b) return; NLOPEN=true; setListOff(pid,b.dataset.nl,!listOff(pid,b.dataset.nl));};
+}
 const isRel=e=>e.k==='gt'||e.k==='eq';   // мнение о паре уровней (старые «?» сюда не попадают)
 const verdictOf=e=>e.k==='eq'?`${Math.min(e.a,e.b)}=${Math.max(e.a,e.b)}`:`${e.a}>${e.b}`;
 
@@ -425,8 +451,9 @@ function solve(list){
 function model(pid){
   let m=MODEL.get(pid); if(m) return m;
   const evs=[], have=new Set();
-  for(const e of Object.values(EVS)) if(e.p===pid){evs.push(e);have.add(e.id);}
-  for(const e of ytEvs(pid)) if(!have.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
+  const yt=ytEvs(pid), banned=new Set(yt.filter(e=>bannedList(pid,e)).map(e=>e.id));
+  for(const e of Object.values(EVS)) if(e.p===pid&&(e.ok||!banned.has(e.id))){evs.push(e);have.add(e.id);}
+  for(const e of yt) if(!have.has(e.id)&&!banned.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
   const range={min:Infinity,max:-Infinity};   // самое старое и самое новое мнение игрока из YouTube
   for(const e of evs) if(e.s==='y'&&isRel(e)){const t=Date.parse(e.d); if(t){range.min=Math.min(range.min,t);range.max=Math.max(range.max,t);}}
   const pairs=new Map(), latest=(cur,e)=>!cur||(e._t||0)>(cur._t||0)?e:cur, cmE=new Map(), rmE=new Map(), exE=new Map();
@@ -741,12 +768,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ask')) $('#ask'
 // история мнений о паре a-b (с датами и источниками) и форма нового ручного мнения; pre: 'ab' (a сложнее b), 'ba', 'eq'
 function pairPanel(pid,a,b,nm,pre){
   const m=model(pid), g=m.pairs.get(pkey(a,b)), all=g?g.all:[];
+  const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
   const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
       <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
       ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
-      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button></span></div>`;}).join('')
+      <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button>${e.s==='y'&&ytList.has(e.id)?` <button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</span></div>`;}).join('')
     :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
   const r=relCore(m.all,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
   const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
@@ -769,7 +797,8 @@ function ppClick(e,done){
     addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
-    if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
+    if(act==='nolist') setListOff(pid,vidOf(ev),true);
+    else if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
   }
   return true;
 }
@@ -840,6 +869,7 @@ function renderEditor(p){
     <p class="hint">Здесь только мнения игрока о <b>сравнении с целевым</b>; весь его порядок уровней — во вкладке «Игроки». <b>↑ ↓ =</b> — записать новое ручное мнение (с датой и источником),
       <b>перетащите</b> уровень выше, ниже или в «равны» — откроется то же окно с датой и источником, <b>🕘</b> — история мнений о паре (если игрок передумал, видно здесь), <b>✓</b> — подтвердить: только подтверждённые мнения считаются в итогах.</p>
     <div id="ytblock"></div>
+    <div id="nlblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
       `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
@@ -887,6 +917,7 @@ function renderEditor(p){
 async function fillYt(p){
   const box=$('#ytblock'); if(!box) return;
   try{await ensureYt();}catch(e){return;}
+  const nl=$('#nlblock'); if(nl){nl.innerHTML=listBlock(p.id); bindListBlock(nl);}   // после загрузки YouTube
   const T=tid(), m=model(p.id), n=[...m.pairs.values()].filter(g=>(g.a===T||g.b===T)&&g.all.some(e=>e.virtual||e.s==='y')&&p.levels.includes(g.a===T?g.b:g.a)).length;
   const el=$('#ytblock'); if(!el||!n) return;
   el.innerHTML=`<div class="ytb">Из описаний YouTube найдены мнения о ${n} парах «уровень — цель». Откройте 🕘 у уровня: там даты, цитаты и ссылки на видео; подтвердите ✓ то, что принимаете.</div>`;
@@ -1198,7 +1229,7 @@ async function renderPlayers(){
     const yt=await ensureYt();
     // кто есть в списке: у кого есть мнения (свои или из YouTube) или заметка
     const all=new Map(), add=pid=>{if(!all.has(pid))all.set(pid,{pid,man:0,yt:0,note:false});return all.get(pid);};
-    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q') add(String(e.p)).man++;
+    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q'&&e.k!=='nl') add(String(e.p)).man++;
     for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
     for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
@@ -1227,6 +1258,7 @@ async function renderPlayers(){
       const nodes=mapNodes(pid).length;
       detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}уровней на карте: ${nodes}</div>
         <textarea id="plnote" class="cm" placeholder="комментарий об игроке">${esc(nm)}</textarea>
+        ${listBlock(pid)}
         <div class="toolbar"><button id="mz-in">＋</button><button id="mz-out">－</button><button id="mz-fit">⌂ Вписать</button><button id="mz-link" class="${LINK?'act':''}">🔗 Связать</button>
           <span class="mut">${LINK?(LINKSRC==null?'выберите первый уровень':'выберите второй уровень'):'сплошная линия — подтверждено ✓, тонкая — нет, пунктир — из YouTube, ⚠ — говорили разное'}</span></div>
         <svg id="mapsvg" class="map">${mapSvg(pid)}</svg><div id="mapside">${mapSide(pid)}</div>`;
@@ -1242,6 +1274,7 @@ async function renderPlayers(){
     if(pid!=null){
       $('#plnote').oninput=e=>setNote({id:pid},e.target.value);
       bindMap(pid);
+      bindListBlock(box);
       $('#mapside').onclick=e=>{
         if(ppClick(e,()=>{MAPSEL=null;})) return;
         const b=e.target.closest('[data-nd]'); if(!b) return;
