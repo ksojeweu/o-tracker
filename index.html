@@ -181,14 +181,22 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .map .mn.sel rect{stroke:var(--acc);stroke-width:2.6}
 .map .mn.drag{opacity:.85}
 .map .mn:hover rect{stroke:var(--acc)}
-.map .me .ln{fill:none;stroke:var(--mut);stroke-width:1.4}
-.map .me .hit{fill:none;stroke:transparent;stroke-width:14;cursor:pointer}
-.map .me.ok .ln{stroke:#2a9d4a;stroke-width:2.8}
-.map .me.yt .ln{stroke-dasharray:2 4;opacity:.8}
-.map .me.q .ln{stroke-dasharray:6 4}
+.map .me .ln{fill:none;stroke:var(--mut);stroke-width:2.2}
+.map .me .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
+.map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
+.map .me.yt .ln{stroke-dasharray:3 5;opacity:.85}
+.map .me.q .ln{stroke-dasharray:8 5}
 .map .me.bad .ln{stroke:var(--up)}
-.map .me.sel .ln{stroke:var(--acc);stroke-width:3.4}
-.map .el{fill:var(--fg);font-size:12px;text-anchor:middle;pointer-events:none}
+.map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
+.map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
+.map .fx{pointer-events:none}
+.map .fx .tint{fill:#f59e0b;opacity:.10}
+.map .fx .guide{stroke:#f59e0b;stroke-width:2.2;stroke-dasharray:9 6}
+.map .fx .edge{stroke:#f59e0b;stroke-width:5;stroke-linecap:round}
+.map .fx .ring{fill:#f59e0b;fill-opacity:.12;stroke:#f59e0b;stroke-width:2.6;stroke-dasharray:6 4}
+.map .fx .tag rect{fill:#f59e0b}
+.map .fx .tag text{fill:#1a1a1a;font:600 12px system-ui,sans-serif}
+.map .fx .tag.none rect{fill:var(--mut)}
 .map marker.ok path{fill:#2a9d4a}.map marker.un path,.map marker.yt path{fill:var(--mut)}
 </style></head>
 <body>
@@ -801,7 +809,7 @@ async function fillYt(p){
 /* ---------- вкладка «Игроки»: основа всех мнений. Карта уровней игрока (сверху самый сложный) ---------- */
 let PLSEL=null, plQ='', PLINFO={}, PLSEARCH=[], plRun=0, plTimer=null, MAPSEL=null, LINK=false, LINKSRC=null;
 const PLV={}, MAPV={}, MAPST={};   // PLV - уровни игрока, MAPV - положение карты (сдвиг и масштаб), MAPST - раскладка карты
-const MW=176, MH=32, ROWH=54, GAPX=16;
+const MW=176, MH=34, ROWH=104, GAPX=16;
 const catName=id=>{const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
 const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
 
@@ -886,10 +894,28 @@ function mapRoutes(list,P){
     }
   }
   // несколько стрелок у одного края уровня - разносим по высоте, чтобы не слипались
-  for(const a of ports.values()) a.sort((x,y)=>x.ord-y.ord).forEach((q,i)=>q.rt[q.end]=q.y-MH/2+MH*(i+1)/(a.length+1));
+  for(const a of ports.values()){const n=a.length, st=n>1?Math.min(13,(MH-8)/(n-1)):0; a.sort((x,y)=>x.ord-y.ord).forEach((q,i)=>q.rt[q.end]=q.y+(i-(n-1)/2)*st);}
   return R;
 }
-function edgeSvg(e,g,P,pid,rt){
+// Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
+function mapVports(list,P,R){
+  const g=new Map(), out=new Map();
+  for(const e of list){
+    if(R.get(e)) continue; const A=P.get(e.a), B=P.get(e.b);
+    if(A.y===B.y) continue;
+    const up=A.y<B.y?e.a:e.b, dn=up===e.a?e.b:e.a;
+    for(const [id,side,oth] of [[up,'b',dn],[dn,'t',up]]){
+      const k=id+':'+side; if(!g.has(k)) g.set(k,[]); g.get(k).push({e,end:id===up?'u':'d',ox:P.get(oth).x});
+    }
+  }
+  for(const a of g.values()){
+    const n=a.length, st=n>1?Math.min(26,(MW-30)/(n-1)):0;
+    a.sort((x,y)=>x.ox-y.ox).forEach((q,i)=>{const o=out.get(q.e)||{u:0,d:0}; o[q.end]=(i-(n-1)/2)*st; out.set(q.e,o);});
+  }
+  return out;
+}
+function edgeSvg(e,g,P,pid,rt,vo){
+  vo=vo||{u:0,d:0};
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k==='q'?'q':'gt',e.ok?'ok':(e.virtual?'yt':'un')];
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
@@ -899,15 +925,15 @@ function edgeSvg(e,g,P,pid,rt){
     mx=X; my=(rt.ya+rt.yb)/2;
     if(e.k==='gt'&&B.y<A.y) cls.push('bad');
   }else if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
-    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2;d=`M${A.x} ${y1} C${A.x} ${y1+dy} ${B.x} ${y2-dy} ${B.x} ${y2}`;mx=(A.x+B.x)/2;my=(y1+y2)/2;}
+    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x+vo.u,xb=B.x+vo.d;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;}
     else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
     else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
   }else{
     if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
-    else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2;d=`M${U.x} ${y1} C${U.x} ${y1+dy} ${D.x} ${y2-dy} ${D.x} ${y2}`;mx=(U.x+D.x)/2;my=(y1+y2)/2;}
+    else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x+vo.u,xd=D.x+vo.d;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
   const lab=[e.k==='q'?'?':'',e.c?'💬':'',g.changed?'⚠':'',e.ok?'✓':''].join('');
-  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx}" y="${my}">${lab}</text>`:''}</g>`;
+  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
 // Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
@@ -936,15 +962,15 @@ function mapSvg(pid){
     const xs=r.map(id=>P.get(id).x), y=i*ROWH;
     ed+=`<line class="sk" x1="${Math.min(...xs)-MW/2-SKW}" x2="${Math.max(...xs)+MW/2+SKW}" y1="${y}" y2="${y}"/>`;
   }
-  const vis=mapReduce([...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)),P), R=mapRoutes(vis.map(g=>g.eff),P);
-  for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff));
+  const vis=mapReduce([...m.pairs.values()].filter(g=>g.eff&&P.has(g.eff.a)&&P.has(g.eff.b)),P), R=mapRoutes(vis.map(g=>g.eff),P), VO=mapVports(vis.map(g=>g.eff),P,R);
+  for(const g of vis) ed+=edgeSvg(g.eff,g,P,pid,R.get(g.eff),VO.get(g.eff));
   MAPST[pid].xs=[...R.values()].map(r=>r.x);
   for(const [id,pt] of P){
     const n=byId.get(id), sel=(MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id)||LINKSRC===id;
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
     nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="21">${esc(trunc(label,n.pct!=null&&n.pct<100?19:24))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}</g>`;
   }
-  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${ed}${nd}</g>`;
+  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${ed}${nd}</g>`;
 }
 const SKW=14;   // на сколько «шпажка» выступает за уровни по бокам
 function mapBounds(pid){   // границы содержимого карты
@@ -969,7 +995,7 @@ function nodePanel(pid,id){
     <div class="sub">Мнения об этом уровне (${rel.length}):</div>${rel.map(g=>{const e=g.eff,o=e.a===id?e.b:e.a;return `<div class="cm"><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a> <span class="mut">· ${e.s==='m'?'вручную':'YouTube'} · ${esc(e.d||'без даты')}${e.ok?' · ✓':''}${g.changed?' · ⚠':''}</span></div>`;}).join('')||'<span class="mut">пока нет</span>'}</div>`;
 }
 function mapSide(pid){
-  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — запишется мнение «сложнее / легче» для уровней, через которые вы его перенесли; бросьте точно на строку другого уровня — они «не сравниваются» (на одной высоте). Колесо — масштаб, перетаскивание фона — сдвиг.</p>';
+  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — запишется мнение «сложнее / легче» для уровней, через которые вы его перенесли; бросьте точно на строку другого уровня — они «не сравниваются» (на одной высоте). Колесо — прокрутка карты (Shift — вбок), Ctrl+колесо или кнопки +/− — масштаб, перетаскивание фона — сдвиг.</p>';
   if(MAPSEL.kind==='node') return nodePanel(pid,MAPSEL.id);
   return `<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
 }
@@ -982,6 +1008,44 @@ function nodeClick(pid,id){
   renderPlayers();
 }
 // перетащили уровень: строка - это «одна высота», зазор между строками - новое место в порядке
+function dropTarget(st,id,cy){
+  const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r);
+  if(Math.abs(r-ri)<=0.25&&ri>=0&&ri<rows.length){
+    const z=rows[ri].filter(x=>x!==id);
+    return {kind:'q',ri,cur,n:Math.min(z.length,12),none:ri===cur||!z.length};
+  }
+  const gi=Math.max(0,Math.min(rows.length,Math.floor(r)+1));
+  if(gi<=cur) return {kind:'gap',gi,cur,dir:-1,n:rows.slice(gi,cur).reduce((s,x)=>s+x.length,0),none:gi===cur};
+  if(gi>cur+1) return {kind:'gap',gi,cur,dir:1,n:rows.slice(cur+1,gi).reduce((s,x)=>s+x.length,0),none:false};
+  return {kind:'gap',gi,cur,dir:0,n:0,none:true};
+}
+// подсветка места, куда упадёт уровень: верх/низ соседних блоков и линия между строками
+function dropFx(pid,id,cy){
+  const st=MAPST[pid], g=$('#mapg'); if(!st||!g) return;
+  g.querySelector('#dragfx')?.remove();
+  const t=dropTarget(st,id,cy), rows=st.rows, P=st.P;
+  const xs=[...P.values()].map(p=>p.x), X0=Math.min(...xs)-MW/2-30, X1=Math.max(...xs)+MW/2+30;
+  let h='', lab, tx, ty;
+  const edgeOf=(rid,side)=>rows[rid].filter(z=>z!==id).map(z=>{const p=P.get(z),y=p.y+(side==='t'?-MH/2:MH/2);return `<line class="edge" x1="${p.x-MW/2+6}" x2="${p.x+MW/2-6}" y1="${y}" y2="${y}"/>`;}).join('');
+  if(t.kind==='q'){
+    if(!t.none) h+=rows[t.ri].filter(z=>z!==id).map(z=>{const p=P.get(z);return `<rect class="ring" x="${p.x-MW/2-4}" y="${p.y-MH/2-4}" width="${MW+8}" height="${MH+8}" rx="12"/>`;}).join('');
+    lab=t.none?'без изменений':`на одной высоте (не сравниваются)${t.n?' · '+t.n:''}`; tx=X1+8; ty=ROWH*t.ri;
+  }else{
+    const y=(t.gi-0.5)*ROWH, top=t.gi===0, bot=t.gi===rows.length;
+    const yy=top?-ROWH*0.5+MH/2:bot?(rows.length-1)*ROWH+ROWH*0.5-MH/2:y;
+    if(!t.none){
+      const r0=t.dir<0?t.gi:t.cur+1, r1=t.dir<0?t.cur:t.gi-1;   // какие строки пролетаем: слегка подкрашиваем
+      h+=`<rect class="tint" x="${X0}" y="${r0*ROWH-MH/2-6}" width="${X1-X0}" height="${(r1-r0)*ROWH+MH+12}" rx="8"/>`;
+      h+=`<line class="guide" x1="${X0}" x2="${X1}" y1="${yy}" y2="${yy}"/>`;
+      if(t.gi>0) h+=edgeOf(t.gi-1,'b');
+      if(t.gi<rows.length) h+=edgeOf(t.gi,'t');
+    }
+    lab=t.none?'без изменений':t.dir<0?`▲ сложнее ${t.n} ур. ниже`:`▼ легче ${t.n} ур. выше`; tx=X1+8; ty=yy;
+  }
+  const w=lab.length*6.6+16;
+  h+=`<g class="tag${t.none?' none':''}" transform="translate(${tx} ${ty-11})"><rect width="${w}" height="22" rx="11"/><text x="8" y="15">${esc(lab)}</text></g>`;
+  const f=document.createElementNS('http://www.w3.org/2000/svg','g'); f.id='dragfx'; f.setAttribute('class','fx'); f.innerHTML=h; g.appendChild(f);
+}
 function nodeDrop(pid,id,cy){
   const st=MAPST[pid]; if(!st) return renderPlayers();
   const rows=st.rows, cur=st.P.get(id).row, r=cy/ROWH, ri=Math.round(r), list=[];
@@ -1013,7 +1077,14 @@ function bindMap(pid,player){
   };
   apply();
   const zoom=(f,px,py)=>{const k2=V.k*f;V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
-  svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-e.deltaY*0.0015),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+  svg.addEventListener('wheel',e=>{
+    const u=e.deltaMode===1?33:e.deltaMode===2?400:1, dx=e.deltaX*u, dy=e.deltaY*u;
+    if(e.ctrlKey||e.metaKey){e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-dy*0.003),e.clientX-r.left,e.clientY-r.top);return;}   // Ctrl+колесо, щипок на тачпаде
+    const tx0=V.tx,ty0=V.ty;
+    if(e.shiftKey) V.tx-=dy||dx; else {V.tx-=dx; V.ty-=dy;}
+    apply();
+    if(V.tx!==tx0||V.ty!==ty0) e.preventDefault();   // дошли до края карты - дальше крутится страница
+  },{passive:false});
   let d=null;
   svg.addEventListener('pointerdown',e=>{
     const n=e.target.closest('.mn'), ed=e.target.closest('.me');
@@ -1025,13 +1096,14 @@ function bindMap(pid,player){
     if(!d) return; const dx=e.clientX-d.sx, dy=e.clientY-d.sy;
     if(!d.moved&&Math.hypot(dx,dy)<5) return; d.moved=true;
     if(d.t==='pan'){V.tx=d.tx+dx;V.ty=d.ty+dy;apply();}
-    else{const x=d.x0+dx/V.k,y=d.y0+dy/V.k;d.cy=y;d.el.setAttribute('transform',`translate(${x-MW/2} ${y-MH/2})`);d.el.classList.add('drag');}
+    else{const x=d.x0+dx/V.k,y=d.y0+dy/V.k;d.cy=y;d.el.setAttribute('transform',`translate(${x-MW/2} ${y-MH/2})`);d.el.classList.add('drag');dropFx(pid,d.id,y);}
   });
   svg.addEventListener('pointerup',()=>{
-    if(!d) return; const q=d; d=null;
+    if(!d) return; const q=d; d=null; g.querySelector('#dragfx')?.remove();
     if(q.t==='node'){if(!q.moved) nodeClick(pid,q.id); else nodeDrop(pid,q.id,q.cy);}
     else if(!q.moved){if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};renderPlayers();}else if(MAPSEL||LINK){MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}}
   });
+  svg.addEventListener('pointercancel',()=>{if(d&&d.t==='node'){d=null;g.querySelector('#dragfx')?.remove();renderPlayers();}else d=null;});
   const cx=()=>[(svg.clientWidth||900)/2,(svg.clientHeight||560)/2];
   $('#mz-in').onclick=()=>zoom(1.25,...cx()); $('#mz-out').onclick=()=>zoom(0.8,...cx());
   $('#mz-fit').onclick=()=>{Object.assign(V,fitView(pid,svg.clientWidth||900,svg.clientHeight||560));apply();};
