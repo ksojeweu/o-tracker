@@ -8,11 +8,20 @@
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
-header,#levelbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-bottom:1px solid var(--line)}
+header,#levelbar,#pbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-bottom:1px solid var(--line)}
+#pbar{padding-top:4px;padding-bottom:4px}
+.pfind{position:relative}
+#psearch{width:260px;padding:3px 9px;border-radius:4px}
+#pdrop{position:absolute;left:0;top:calc(100% + 4px);width:320px;max-height:360px;overflow:auto;z-index:30;background:var(--card);border:1px solid var(--line);border-radius:4px}
+.pi.sel{box-shadow:inset 2px 0 0 var(--acc)}
+.nick{border:0;background:none;padding:0;font-weight:700}
+.nick:hover{color:var(--acc);text-decoration:underline}
+.chip.rec{cursor:pointer}
+.chip .vp{color:inherit;text-decoration:none;padding:0 2px}
 #levelbar{gap:14px;padding-top:4px;padding-bottom:4px}
 #levelbar label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
 #levelbar .num{align-self:center}
-header button,#levelbar button{padding:3px 9px;border-radius:4px}
+header button,#levelbar button,#pbar button{padding:3px 9px;border-radius:4px}
 header button.on,#levelbar button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .seg{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
 #btn-sync{width:26px;height:26px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
@@ -218,7 +227,6 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <button id="btn-sync" title="Синхронизация с GitHub" aria-label="GitHub"><i></i></button>
 </header>
 <div id="levelbar">
-  <span class="seg"><button id="t-sum" class="on">Итоги</button><button id="t-op">Мнения</button></span>
   <label>Целевой<input id="f-target" type="number" min="1"></label>
   <label>Верх. граница<input id="f-top" type="number" min="1"></label>
   <label>Нижн. граница<input id="f-bottom" type="number" min="1"></label>
@@ -226,6 +234,13 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
   <span class="seg">лист
     <button type="button" data-pos="pc">Pointercrate</button>
     <button type="button" data-pos="gl">Global</button></span>
+</div>
+<div id="pbar">
+  <button id="p-back" class="hidden" title="к таблице">← назад</button>
+  <button id="p-prev" class="hidden" title="предыдущий игрок">‹</button>
+  <button id="p-next" class="hidden" title="следующий игрок">›</button>
+  <span class="pfind"><input id="psearch" type="search" placeholder="поиск игрока" autocomplete="off"><div id="pdrop" class="hidden"></div></span>
+  <button id="btn-note" class="hidden" title="комментарий об игроке">комментарий</button>
 </div>
 <main>
   <section id="tab-sum"><p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p></section>
@@ -600,11 +615,9 @@ function renderSummary(){
   const chips=(r)=>[r.g,r.off].flatMap(g=>['up','down','eq','unk'].flatMap(k=>g[k].sort((a,b)=>a.name.toLowerCase()<b.name.toLowerCase()?-1:1)
       .map(x=>{
         const sym={up:'↑',down:'↓',eq:'=',unk:'?'}[k];
-        const body=`${sym} ${esc(x.name)}${pgs(x.prog)}${x.url?' ▶':''}${x.cmt?' 💬':''}${x.note?' 📝':''}`;
+        const body=`${sym} ${esc(x.name)}${pgs(x.prog)}${x.url?` <a class="vp" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="видео">▶</a>`:''}${x.cmt?' 💬':''}${x.note?' 📝':''}`;
         const attr=`class="chip ${k} rec${g===r.off?' off':''}" data-p="${x.id}" data-l="${r.l.id}"`;
-        // есть видео - плашка это ссылка (<a>), нет - обычный блок (<span>)
-        return x.url?`<a ${attr} href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${body}</a>`
-                    :`<span ${attr}>${body}</span>`;
+        return `<span ${attr}>${body}</span>`;
       }))).join('');
   // подсветка: уровни с ровно 50%; если таких нет - самый нижний из тех, где больше 50%, и самый верхний из тех, где меньше
   const mid=new Map(), eq=rows.filter(r=>r.share===0.5);
@@ -625,7 +638,7 @@ function renderSummary(){
      прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
      <b>↑</b> игрок считает уровень <b>выше</b> целевого (сложнее), <b>↓</b> — <b>ниже</b>, <b>=</b> — равны (в подсчётах не участвует), <b>?</b> — по мнениям неизвестно.<br>
      ${YTPV?'<b>Просмотр: все мнения из YouTube показаны как принятые, на самом деле они не подтверждены и ничего не сохранено.</b><br>':''}
-     <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой во вкладке «Мнения» и не считаются.<br>
+     <s>Зачёркнутые</s> мнения ещё не подтверждены галочкой в редакторе игрока (нажмите на ник) и не считаются.<br>
      Сортировка: сверху уровни, которые чаще «побеждают» целевой (доля ↑ среди ↑ и ↓), снизу — которые чаще проигрывают; ${SORT==='pos'?'при равной доле — по позиции в листе (выше тот, что ближе к топу)':'при равной доле выше тот, у кого больше мнений (6:3 выше 4:2)'}; уровни без единого мнения — в самом низу.<br>
      Выделен уровень с ровно 50%; если такого нет — ближайшие к 50% сверху (больше) и снизу (меньше).</p>
    <div class="cards">
@@ -674,8 +687,9 @@ function hidePop(){clearTimeout(popTimer);$('#pop').classList.add('hidden');}
 function hideLater(){clearTimeout(popTimer);popTimer=setTimeout(hidePop,250);}
 $('#tab-sum').onmouseover=e=>{const c=e.target.closest('.rec');if(c)showPop(c);};
 $('#tab-sum').onmouseout=e=>{const c=e.target.closest('.rec');if(c&&!c.contains(e.relatedTarget))hideLater();};
-$('#tab-sum').onclick=e=>{   // плашка без видео: на телефоне по нажатию показываем окошко
-  const c=e.target.closest('span.rec'); if(c)showPop(c);
+$('#tab-sum').onclick=e=>{   // клик по нику - редактор игрока; ▶ открывает видео как обычная ссылка
+  const c=e.target.closest('.rec'); if(!c||e.target.closest('a')) return;
+  const p=DATA.players.find(x=>x.id===+c.dataset.p); if(p) goRecord(p,+c.dataset.l);
 };
 $('#pop').onmouseenter=()=>clearTimeout(popTimer);
 $('#pop').onmouseleave=hideLater;
@@ -685,10 +699,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePop();});
 function goRecord(p,l){
   hidePop();
   go(()=>{
-    SEL=p.id; filterQ=''; OPEN=getCmt(p,l)?{id:l,panel:'cmt'}:null;
+    SEL=p.id; OPEN=getCmt(p,l)?{id:l,panel:'cmt'}:null;
     tab('op');          // сначала показываем вкладку, иначе прокручивать нечего
     renderOpinions();
-    $('#plist .pi.on')?.scrollIntoView({block:'nearest'});
     const row=$(`#rows .row[data-id="${l}"]`);
     if(row){row.scrollIntoView({block:'center'});row.classList.add('flash');}
   });
@@ -809,25 +822,51 @@ function renderOpinions(){
   if(!DATA){box.innerHTML='<p class="hint">Сначала нажмите «Обновить».</p>';return;}
   if(!DATA.players.length){box.innerHTML='<p class="hint">Нет игроков с рекордами в диапазоне.</p>';return;}
   if(SEL==null||!DATA.players.some(p=>p.id===SEL)) SEL=DATA.players[0].id;
-  const q=filterQ.toLowerCase();
-  const list=DATA.players.filter(p=>p.name.toLowerCase().includes(q)).map(p=>{
-    const bd=badges(p);
-    return `<div class="pi ${p.id===SEL?'on':''} ${isEx(p)?'ex':''}" data-p="${p.id}"><span>${esc(p.name)}</span>
-      <small>${profileLink(p,'↗')} ${getNote(p)?'📝':''}${bd.man?' ✎'+bd.man:''}${bd.conf?' ✓'+bd.conf:''}${bd.warn?' ⚠'+bd.warn:''}${bd.rm?` −${bd.rm}`:''} <button class="x" data-ex="${p.id}" title="${isEx(p)?'вернуть игрока':'вычеркнуть игрока'}">${isEx(p)?'↩':'✕'}</button></small></div>`;}).join('');
-  const p=DATA.players.find(x=>x.id===SEL);
-  const prevList=$('#plist'), listScroll=prevList?prevList.scrollTop:0, pageScroll=$('main').scrollTop;
-  box.innerHTML=`<div class="cols">
-    <div><input type="search" id="psearch" placeholder="поиск игрока" value="${esc(filterQ)}" style="width:100%"><div id="plist">${list}</div></div>
-    <div id="editor"></div></div>`;
-  $('#psearch').oninput=e=>{filterQ=e.target.value;const pos=e.target.selectionStart;renderOpinions();const s=$('#psearch');s.focus();s.setSelectionRange(pos,pos);};
-  $('#plist').onclick=e=>{
-    if(e.target.closest('a')) return;   // клик по ссылке не должен выбирать игрока
-    const x=e.target.closest('button[data-ex]');
-    if(x){const pl=DATA.players.find(q=>q.id===+x.dataset.ex);setEx(pl.id,tid(),!isEx(pl));return;}
-    const el=e.target.closest('.pi');if(el)go(()=>{SEL=+el.dataset.p;OPEN=null;renderOpinions();});};
-  renderEditor(p);
-  $('#plist').scrollTop=listScroll; $('main').scrollTop=pageScroll;
+  const pageScroll=$('main').scrollTop;
+  box.innerHTML='<div id="editor"></div>';
+  renderEditor(DATA.players.find(x=>x.id===SEL));
+  renderPbar();
+  $('main').scrollTop=pageScroll;
 }
+/* ---------- полоса над таблицей и редактором: поиск игрока, назад, ‹ ›, комментарий ---------- */
+const SCROLL={sum:0,op:0};   // где была прокрутка в таблице и в редакторе
+const curIndex=()=>DATA?DATA.players.findIndex(p=>p.id===SEL):-1;
+function renderPbar(){
+  const ed=TAB==='op'&&!!DATA, i=curIndex();
+  for(const id of ['#p-back','#p-prev','#p-next','#btn-note']) $(id).classList.toggle('hidden',!ed);
+  if(!ed) return;
+  $('#p-prev').disabled=i<=0; $('#p-next').disabled=i<0||i>=DATA.players.length-1;
+  $('#btn-note').classList.toggle('on',i>=0&&!!getNote(DATA.players[i]));
+}
+const found=()=>{const q=$('#psearch').value.trim().toLowerCase();return DATA?DATA.players.filter(p=>p.name.toLowerCase().includes(q)):[];};
+function paintDrop(){
+  $('#pdrop').innerHTML=found().map(p=>{const bd=badges(p);
+    return `<div class="pi ${p.id===SEL?'sel':''} ${isEx(p)?'ex':''}" data-p="${p.id}"><span>${esc(p.name)}</span><small>${getNote(p)?'📝':''}${bd.man?' ✎'+bd.man:''}${bd.conf?' ✓'+bd.conf:''}${bd.warn?' ⚠'+bd.warn:''}${bd.rm?` −${bd.rm}`:''}</small></div>`;}).join('')
+    ||`<p class="hint" style="padding:8px;margin:0">${DATA?'никого не найдено':'сначала нажмите «Обновить»'}</p>`;
+  $('#pdrop').classList.remove('hidden');
+}
+const closeDrop=()=>{$('#pdrop').classList.add('hidden');};
+function openPlayer(id){   // открыть редактор игрока
+  closeDrop(); $('#psearch').value=''; $('#psearch').blur();
+  go(()=>{SEL=id;OPEN=null;tab('op');renderOpinions();$('main').scrollTop=0;});
+}
+function goPlayer(id){   // ник в редакторе -> этот игрок на вкладке «Игроки»
+  go(()=>{PLSEL=String(id);MAPSEL=null;LINK=false;LINKSRC=null;plQ='';PLSEARCH=[];PLJUMP=true;tab('pl');renderPlayers();});
+}
+$('#psearch').onfocus=paintDrop;
+$('#psearch').oninput=paintDrop;
+$('#psearch').onkeydown=e=>{
+  if(e.key==='Escape'){closeDrop();e.target.blur();}
+  if(e.key==='Enter'&&found()[0]) openPlayer(found()[0].id);
+};
+$('#pdrop').onclick=e=>{const el=e.target.closest('.pi');if(el)openPlayer(+el.dataset.p);};
+document.addEventListener('click',e=>{if(!e.target.closest('.pfind'))closeDrop();});
+$('#p-back').onclick=()=>go(()=>{tab('sum');renderSummary();$('main').scrollTop=SCROLL.sum;});
+const step=d=>{const p=DATA&&DATA.players[curIndex()+d]; if(p) go(()=>{SEL=p.id;OPEN=null;renderOpinions();});};
+$('#p-prev').onclick=()=>step(-1);
+$('#p-next').onclick=()=>step(1);
+$('#btn-note').onclick=()=>{NOTE=NOTE===SEL?null:SEL;renderOpinions();$('#note')?.focus();};
+
 function renderEditor(p){
   const T=tid(), m=model(p.id);
   const others=p.levels.filter(l=>l!==T).sort((a,b)=>pos(a)-pos(b));
@@ -860,8 +899,7 @@ function renderEditor(p){
   const zone=(z,lab)=>`<div class="zlab">${lab} (${grp[z].length})</div><div class="zone" data-zone="${z}">${grp[z].map(rowOf).join('')}</div>`;
   h=zone('up','↑ Сложнее целевого')+h+zone('eq','= Равны целевому')+zone('down','↓ Легче целевого')+zone('unk','? Неизвестно');
   $('#editor').innerHTML=`
-    <div class="toolbar"><b>${profileLink(p,p.name+' ↗')}</b>
-      <button id="btn-note" class="${getNote(p)?'act':''}" title="комментарий об игроке">💬</button>
+    <div class="toolbar"><button id="ed-nick" class="nick" title="открыть на вкладке «Игроки»">${esc(p.name)}</button> ${profileLink(p,'профиль ↗')}
       <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
     ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
@@ -873,8 +911,8 @@ function renderEditor(p){
     ${gone.length?`<div class="note">Вычеркнутые уровни (у этого игрока не учитываются в итогах):<br>${gone.map(id=>
       `<span>${esc(lname(id))}<button data-act="rest" data-id="${id}" title="вернуть">↩</button></span>`).join('')}</div>`:''}`;
   $('#btn-ex').onclick=()=>setEx(p.id,T,!isEx(p));
-  $('#btn-note').onclick=()=>{NOTE=NOTE===p.id?null:p.id;renderOpinions();$('#note')?.focus();};
-  if($('#note')) $('#note').oninput=e=>{setNote(p,e.target.value);$('#btn-note').classList.toggle('act',!!e.target.value.trim());};
+  $('#ed-nick').onclick=()=>goPlayer(p.id);
+  if($('#note')) $('#note').oninput=e=>{setNote(p,e.target.value);$('#btn-note').classList.toggle('on',!!e.target.value.trim());};
   const rows=$('#rows');
   rows.onclick=e=>{
     if(ppClick(e,()=>{OPEN=null;})) return;
@@ -923,7 +961,7 @@ async function fillYt(p){
 }
 
 /* ---------- вкладка «Игроки»: основа всех мнений. Карта уровней игрока (сверху самый сложный) ---------- */
-let PLSEL=null, plQ='', PLINFO={}, PLSEARCH=[], plRun=0, plTimer=null, MAPSEL=null, LINK=false, LINKSRC=null;
+let PLSEL=null, plQ='', PLINFO={}, PLSEARCH=[], plRun=0, plTimer=null, MAPSEL=null, LINK=false, LINKSRC=null, PLJUMP=false;
 const PLV={}, MAPV={}, MAPST={};   // PLV - уровни игрока, MAPV - положение карты (сдвиг и масштаб), MAPST - раскладка карты
 const MW=176, MH=34, ROWH=104, GAPX=16;
 const catName=id=>{const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
@@ -1232,6 +1270,7 @@ async function renderPlayers(){
     for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
     for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
+    if(PLSEL!=null&&!all.has(PLSEL)) all.set(PLSEL,{pid:PLSEL,man:0,yt:0,note:false});
     const need=[...all.keys()].filter(id=>!(id in PLINFO)), noYt=[];
     for(const id of need){const rows=yt.by.get(id);if(rows&&rows.length)PLINFO[id]={name:rows[0].player,pc:[],gl:null,full:false};else noYt.push(id);}
     if(noYt.length) fromApi(await api('/api/players?ids='+noYt.join(',')));
@@ -1240,7 +1279,7 @@ async function renderPlayers(){
     const q=plQ.trim().toLowerCase();
     let items=[...all.values()];
     if(q.length>=2){const ids=new Set(PLSEARCH.map(s=>String(s.id)));items=items.filter(e=>ids.has(e.pid)||PLINFO[e.pid].name.toLowerCase().includes(q));}
-    else items=items.filter(e=>e.man||e.yt||e.note);
+    else items=items.filter(e=>e.man||e.yt||e.note||e.pid===PLSEL);
     items.sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
     if(PLSEL==null&&items.length) PLSEL=items[0].pid;
     if(PLSEL!=null&&!(PLSEL in PLINFO)){const r=await api('/api/players?ids='+PLSEL);fromApi(r);if(!(PLSEL in PLINFO))PLINFO[PLSEL]={name:'игрок '+PLSEL,pc:[],gl:null,full:true};}
@@ -1266,6 +1305,7 @@ async function renderPlayers(){
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
     box.innerHTML=`${ytHint}<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока (от 2 букв)" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
+    if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
     $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim().length>=2){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
     $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}};
@@ -1308,22 +1348,21 @@ window.addEventListener('popstate',e=>{         // нажали «назад» �
   $('main').scrollTop=s.y;
 });
 function tab(name){
-  hidePop();
+  hidePop(); closeDrop();
+  if(name!==TAB) SCROLL[TAB]=$('main').scrollTop;
   TAB=name;
   $('#tab-sum').classList.toggle('hidden',name!=='sum');
   $('#tab-op').classList.toggle('hidden',name!=='op');
   $('#tab-pl').classList.toggle('hidden',name!=='pl');
-  $('#t-sum').classList.toggle('on',name==='sum');
-  $('#t-op').classList.toggle('on',name==='op');
   $('#t-pl').classList.toggle('on',name==='pl');
   $('#t-level').classList.toggle('on',name!=='pl');
   $('#levelbar').classList.toggle('hidden',name==='pl');
+  $('#pbar').classList.toggle('hidden',name==='pl');
   if(name!=='pl') LVL=name;
+  renderPbar();
 }
-let LVL='sum';   // что было открыто внутри «Уровня»: итоги или мнения
-$('#t-level').onclick=()=>go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();});
-$('#t-sum').onclick=()=>go(()=>{tab('sum');renderSummary();});
-$('#t-op').onclick=()=>go(()=>{tab('op');renderOpinions();});
+let LVL='sum';   // что было открыто внутри «Уровня»: таблица (sum) или редактор игрока (op)
+$('#t-level').onclick=()=>{ if(TAB==='pl') go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();$('main').scrollTop=SCROLL[LVL]||0;}); };
 $('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
 
 /* ---------- переключатели источников ---------- */
@@ -1355,7 +1394,7 @@ function fillForm(p){
   POS_SRC=p.pos_src||'pc'; REC.pc=p.pc!==false; REC.gl=p.glob!==false; paintSrc(); ONLY22=p.only22!==false; paint22();
 }
 async function setData(d){
-  DATA=d; await fetchOps(); SEL=null; renderAll();
+  DATA=d; await fetchOps(); renderAll(); renderPbar();
   ensureYt().then(()=>{MODEL.clear();renderAll();}).catch(()=>{});   // мнения из YouTube подгружаем в фоне
 }
 let polling=false;
