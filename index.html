@@ -907,6 +907,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ask')) $('#ask'
 function pairPanel(pid,a,b,nm,pre){
   const m=model(pid), g=m.pairs.get(pkey(a,b)), all=g?g.all:[];
   const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
+  const G=(TAB==='pl'||PV)?m.all:m.ok;   // какие мнения действуют; нужно уже в истории ниже
   const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
       <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))}${e.ok?' <span class="okm">✓</span>':''} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(G!==m.all&&!e.ok?' · не принято (нет галочки)':m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
       ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
@@ -914,7 +915,7 @@ function pairPanel(pid,a,b,nm,pre){
       ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
       <span class="hb"><button data-pp="ok" data-id="${esc(e.id)}">${e.ok?'снять ✓':'✓ подтвердить'}</button> <button data-pp="off" data-id="${esc(e.id)}">${e.off?'вернуть':'отозвать'}</button>${e.s==='y'&&ytList.has(e.id)?` <button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</span></div>`;}).join('')
     :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
-  const G=(TAB==='pl'||PV)?m.all:m.ok, r=relCore(G,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
+  const r=relCore(G,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
   const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
     +(g&&g.newer?'<div class="banner">Есть новое мнение, не принятое: галочка стоит на более старом.</div>':'')
     +(g&&g.changed&&!g.bad&&!g.newer?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'');
