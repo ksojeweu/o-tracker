@@ -1293,12 +1293,21 @@ function mapSide(pid){
   if(MAPSEL.kind==='node') return x+nodePanel(pid,MAPSEL.id);
   return x+`<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
 }
+// выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
+function showSel(pid){
+  const side=$('#mapside'), svg=$('#mapsvg'); if(!side||!svg) return renderPlayers();
+  side.innerHTML=mapSide(pid); side.scrollTop=0;
+  svg.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel'));
+  if(!MAPSEL) return;
+  if(MAPSEL.kind==='node') svg.querySelector(`.mn[data-id="${MAPSEL.id}"]`)?.classList.add('sel');
+  else svg.querySelectorAll('.me').forEach(x=>{if(pkey(+x.dataset.a,+x.dataset.b)===pkey(MAPSEL.a,MAPSEL.b)) x.classList.add('sel');});
+}
 function nodeClick(pid,id){
   if(LINK){
     if(LINKSRC==null){LINKSRC=id;$('#status').textContent='выберите второй уровень (или Esc)';}
     else if(LINKSRC===id){LINKSRC=null;LINK=false;}
     else{MAPSEL={kind:'edge',a:LINKSRC,b:id,pre:null};LINK=false;LINKSRC=null;}
-  }else MAPSEL={kind:'node',id};
+  }else{MAPSEL={kind:'node',id};return showSel(pid);}
   renderPlayers();
 }
 // перетащили уровень: строка - это «одна высота», зазор между строками - новое место в порядке
@@ -1396,7 +1405,7 @@ function bindMap(pid,player){
   svg.addEventListener('pointerup',()=>{
     if(!d) return; const q=d; d=null; g.querySelector('#dragfx')?.remove();
     if(q.t==='node'){if(!q.moved) nodeClick(pid,q.id); else nodeDrop(pid,q.id,q.cy);}
-    else if(!q.moved){if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};renderPlayers();}else if(MAPSEL||LINK){MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}}
+    else if(!q.moved){if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};showSel(pid);}else if(MAPSEL||LINK){const was=LINK;MAPSEL=null;LINK=false;LINKSRC=null;was?renderPlayers():showSel(pid);}}
   });
   svg.addEventListener('pointercancel',()=>{if(d&&d.t==='node'){d=null;g.querySelector('#dragfx')?.remove();renderPlayers();}else d=null;});
   const cx=()=>[(svg.clientWidth||900)/2,(svg.clientHeight||560)/2];
@@ -1448,10 +1457,11 @@ async function renderPlayers(){
           <div class="ovl legend"><span><i class="ok"></i>подтверждено ✓</span><span><i></i>не подтверждено</span><span><i class="yt"></i>из YouTube</span><span><i class="bad"></i>говорили разное</span></div>
           <div id="mapside">${mapSide(pid)}</div></div>`;
     }
-    const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
+    const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0, sideY=$('#mapside')?$('#mapside').scrollTop:0;
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
     box.innerHTML=`<div class="cols"><div class="plcol">${ytHint}<input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}"><div class="plg plhead"><span>игрок</span><small></small><small title="ваши мнения">мои</small><small title="мнения из YouTube">YT</small></div><div id="pllist">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div class="plmain">${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
+    if($('#mapside')) $('#mapside').scrollTop=sideY;
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
     $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim()){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
@@ -1466,16 +1476,16 @@ async function renderPlayers(){
         if(ppClick(e,()=>{MAPSEL=null;})) return;
         const b=e.target.closest('[data-nd]'); if(!b) return;
         e.preventDefault(); const act=b.dataset.nd;
-        if(act==='close'){MAPSEL=null;renderPlayers();}
+        if(act==='close'){MAPSEL=null;showSel(pid);}
         else if(act==='link'){LINK=true;LINKSRC=MAPSEL.id;MAPSEL=null;renderPlayers();}
         else if(act==='rm') setRm(pid,MAPSEL.id,!model(pid).rm.has(MAPSEL.id));
-        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b};renderPlayers();}
+        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b};showSel(pid);}
       };
       $('#mapside').oninput=e=>{const t=e.target.closest('textarea[data-nd=cmt]');if(t&&MAPSEL&&MAPSEL.kind==='node') setCm(pid,MAPSEL.id,t.value);};
     }
   }catch(err){box.innerHTML=`<p class="hint">${esc(err.message||err)}</p>`;}
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||MAPSEL)){LINK=false;LINKSRC=null;MAPSEL=null;renderPlayers();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||MAPSEL)){const was=LINK;LINK=false;LINKSRC=null;MAPSEL=null;was||PLSEL==null?renderPlayers():showSel(Number(PLSEL));}});
 
 let plResize=null;
 window.addEventListener('resize',()=>{clearTimeout(plResize);plResize=setTimeout(()=>{if(TAB==='pl'&&userIdle())renderPlayers();},200);});
