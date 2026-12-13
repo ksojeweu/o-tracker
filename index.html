@@ -98,8 +98,50 @@ td.n{text-align:center;white-space:nowrap}
 .chip.down{background:var(--downbg);color:var(--down)}
 .chip.unk{background:var(--unkbg);color:var(--unk)}
 .hint{color:var(--mut);font-size:12px;margin:0 0 12px}
-.cols{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start}
-@media(max-width:760px){.cols{grid-template-columns:1fr}}
+#tab-pl{display:flex;flex-direction:column}
+#tab-pl:not(.hidden){padding:0;overflow:hidden}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.plcol{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.plcol>.hint{margin:0;padding:6px 8px;border-bottom:1px solid var(--line)}
+#plsearch{margin:6px 8px;padding:3px 9px;border-radius:4px}
+.plg{display:grid!important;grid-template-columns:minmax(0,1fr) 12px 34px 34px;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+.plg>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plg>small{text-align:right}
+.plhead{padding:0 8px 3px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--line);overflow-y:scroll;scrollbar-width:thin}
+#pllist{flex:1;min-height:0;overflow-y:scroll;scrollbar-width:thin}
+#pllist .pi{padding:2px 8px;border-bottom:0}
+.plmain{display:flex;flex-direction:column;min-width:0;min-height:0}
+.plrow{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-bottom:1px solid var(--line);flex:none}
+.plrow h3{margin:0;font-size:14px;white-space:nowrap}
+.plrow button{padding:3px 9px;border-radius:4px}
+.plrow button.act{background:var(--unkbg);border-color:var(--unk)}
+.plink{border:1px solid var(--line);border-radius:4px;padding:2px 8px;color:inherit;text-decoration:none;font-size:12px;white-space:nowrap}
+.plink:hover{border-color:var(--acc)}
+.notewrap{flex:1;min-width:120px;position:relative;height:26px}
+#plnote{position:absolute;left:0;top:0;width:100%;height:26px;min-height:0;margin:0;padding:3px 8px;border-radius:4px;resize:none;overflow:hidden;white-space:nowrap}
+#plnote:focus{height:110px;overflow:auto;white-space:pre-wrap;z-index:20}
+.nlbox{position:relative}
+.nlbox summary{cursor:pointer;font-size:12px;color:var(--mut)}
+.nlbox[open]>.nlpop{position:absolute;left:0;top:calc(100% + 6px);width:420px;max-height:50vh;overflow:auto;z-index:25;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:4px}
+.nlpop>div{margin-bottom:4px}
+.mapwrap{flex:1;min-height:0;position:relative}
+.ovl{position:absolute;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:4px}
+.zoom{left:8px;top:8px;display:flex}
+.zoom button,.help summary{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.zoom button+button{border-left:1px solid var(--line)}
+.zoom button:hover,.help summary:hover{background:var(--unkbg)}
+.help{left:8px;top:44px}
+.help summary{list-style:none}
+.help summary::-webkit-details-marker{display:none}
+.help div{width:320px;padding:8px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.legend{left:8px;bottom:8px;padding:4px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);max-width:calc(100% - 16px)}
+.legend i{display:inline-block;width:20px;border-top:2px solid var(--mut);vertical-align:middle;margin-right:5px}
+.legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.bad{border-color:var(--warn)}
+#mapside{position:absolute;z-index:11;top:0;right:0;bottom:0;width:min(360px,100%);overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:8px}
+#mapside:empty{display:none}
+#mapside .pcard{margin:0}
+#mapside .x{float:right;padding:0 8px}
+@media(max-width:760px){.cols{grid-template-columns:1fr;grid-template-rows:35% minmax(0,1fr)}.plrow{flex-wrap:wrap}}
 #plist{max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .pi{padding:6px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line)}
 .pi:last-child{border-bottom:0}
@@ -206,7 +248,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .pp input.pc{width:100%;margin:4px 0}
 .okm{color:#2a9d4a;font-weight:700}
 .warn{color:var(--warn)}
-.map{width:100%;height:62vh;min-height:360px;border:1px solid var(--line);border-radius:10px;background:var(--card);touch-action:none;cursor:grab;user-select:none;display:block;margin:8px 0}
+.map{position:absolute;inset:0;width:100%;height:100%;background:var(--card);touch-action:none;cursor:grab;user-select:none;display:block}
 .map .mn rect{fill:var(--bg);stroke:var(--line);stroke-width:1.4;cursor:pointer}
 .map .mn text{fill:var(--fg);font:12.5px system-ui,sans-serif;pointer-events:none}
 .map .mn text.pc{fill:var(--mut);font-size:11px}
@@ -416,7 +458,7 @@ function listBlock(pid){
     ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}
     <button data-nl="${esc(v)}" ${all?'disabled':''}>${listOff(pid,v)?'включить':'отключить'}</button>${listOff(pid,v)?' <span class="mut">отключён</span>':''}</div>`).join('');
   return `<details class="nlbox" data-p="${pid}" ${NLOPEN?'open':''}><summary>Списки из YouTube: ${by.size}${all?' (все отключены)':''}</summary>
-    <div><button data-nl="*">${all?'включить все списки игрока':'отключить все списки игрока'}</button></div>${items}</details>`;
+    <div class="nlpop"><div><button data-nl="*">${all?'включить все списки игрока':'отключить все списки игрока'}</button></div>${items}</div></details>`;
 }
 function bindListBlock(root){
   const box=root.querySelector('.nlbox'); if(!box) return;
@@ -1242,10 +1284,13 @@ function nodePanel(pid,id){
     <textarea class="cm" data-nd="cmt" placeholder="комментарий к уровню у этого игрока">${esc(m.cmt.get(id)||'')}</textarea>
     <div class="sub">Мнения об этом уровне (${rel.length}):</div>${rel.map(g=>{const e=g.eff,o=e.a===id?e.b:e.a;return `<div class="cm"><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a> <span class="mut">· ${srcT(e)} · ${esc(fmtD(e.d))}${e.ok?' · ✓':''}${g.changed||g.bad?' · ⚠':''}</span></div>`;}).join('')||'<span class="mut">пока нет</span>'}</div>`;
 }
+const MAPHELP='Нажмите на уровень или линию. Перетащите уровень по вертикали — откроется окно с датой и источником для мнения «сложнее / легче» об уровнях, через которые вы его перенесли; бросьте точно на строку другого уровня — мнение «равны». Колесо — прокрутка карты (Shift — вбок), Ctrl+колесо или кнопки +/− — масштаб, перетаскивание фона — сдвиг. «Связать» — мнение о двух уровнях по клику.';
+let HELPOPEN=false;
 function mapSide(pid){
-  if(!MAPSEL) return '<p class="hint">Нажмите на уровень или линию. Перетащите уровень по вертикали — откроется окно с датой и источником для мнения «сложнее / легче» об уровнях, через которые вы его перенесли; бросьте точно на строку другого уровня — мнение «равны». Колесо — прокрутка карты (Shift — вбок), Ctrl+колесо или кнопки +/− — масштаб, перетаскивание фона — сдвиг.</p>';
-  if(MAPSEL.kind==='node') return nodePanel(pid,MAPSEL.id);
-  return `<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
+  if(!MAPSEL) return '';
+  const x='<button type="button" class="x" data-nd="close" title="закрыть (Esc)">✕</button>';
+  if(MAPSEL.kind==='node') return x+nodePanel(pid,MAPSEL.id);
+  return x+`<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
 }
 function nodeClick(pid,id){
   if(LINK){
@@ -1378,7 +1423,7 @@ async function renderPlayers(){
     for(const s of PLSEARCH){const id=String(s.id);if(!(id in PLINFO))PLINFO[id]={name:s.name,pc:[],gl:null,full:false};if(!all.has(id))all.set(id,{pid:id,man:0,yt:0,note:false});}
     const q=plQ.trim().toLowerCase();
     let items=[...all.values()];
-    if(q.length>=2){const ids=new Set(PLSEARCH.map(s=>String(s.id)));items=items.filter(e=>ids.has(e.pid)||PLINFO[e.pid].name.toLowerCase().includes(q));}
+    if(q){const ids=new Set(PLSEARCH.map(s=>String(s.id)));items=items.filter(e=>ids.has(e.pid)||PLINFO[e.pid].name.toLowerCase().includes(q));}
     else items=items.filter(e=>e.man||e.yt||e.note||e.pid===PLSEL);
     items.sort((a,b)=>PLINFO[a.pid].name.toLowerCase().localeCompare(PLINFO[b.pid].name.toLowerCase()));
     if(PLSEL==null&&items.length) PLSEL=items[0].pid;
@@ -1387,38 +1432,41 @@ async function renderPlayers(){
     const pid=PLSEL!=null?Number(PLSEL):null;
     if(pid!=null&&!(pid in PLV)){const r=await api('/api/player?id='+pid);PLV[pid]=r.levels||[];}
     if(run!==plRun) return;   // пока ждали, вкладку перерисовали ещё раз
-    const list=items.map(e=>`<div class="pi ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small>${e.note?'📝 ':''}${e.man?'✎'+e.man+' ':''}${e.yt?'▶'+e.yt:''}</small></div>`).join('');
-    let detail='<p class="hint">Найдите игрока по нику слева. Здесь можно задать порядок всех его пройденных уровней.</p>';
+    const list=items.map(e=>`<div class="pi plg ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small title="${e.note?'есть комментарий':''}">${e.note?'•':''}</small><small>${e.man||''}</small><small>${e.yt||''}</small></div>`).join('');
+    let detail='<p class="hint" style="padding:12px">Найдите игрока по нику слева.</p>';
     if(pid!=null){
-      const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'';
-      const links=[info.gl!=null?`<a href="https://demonlist.org/profile/${encodeURIComponent(info.gl)}" target="_blank" rel="noopener noreferrer">Global Demonlist</a>`:'',
-        ...(info.pc||[]).map(id=>`<a href="https://pointercrate.com/demonlist/statsviewer?player=${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">Pointercrate${(info.pc||[]).length>1?' #'+id:''}</a>`)].filter(Boolean).join(' · ');
-      const nodes=mapNodes(pid).length;
-      detail=`<h3 style="margin:0 0 4px">${esc(info.name)}</h3><div class="hint">${links}${links?' · ':''}уровней на карте: ${nodes}</div>
-        <textarea id="plnote" class="cm" placeholder="комментарий об игроке">${esc(nm)}</textarea>
-        ${listBlock(pid)}
-        <div class="toolbar"><button id="mz-in">＋</button><button id="mz-out">－</button><button id="mz-fit">⌂ Вписать</button><button id="mz-link" class="${LINK?'act':''}">🔗 Связать</button>
-          <span class="mut">${LINK?(LINKSRC==null?'выберите первый уровень':'выберите второй уровень'):'сплошная линия — подтверждено ✓, тонкая — нет, пунктир — из YouTube, ⚠ — говорили разное'}</span></div>
-        <svg id="mapsvg" class="map">${mapSvg(pid)}</svg><div id="mapside">${mapSide(pid)}</div>`;
+      const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'', pcs=info.pc||[];
+      const plink=(url,label,title)=>`<a class="plink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${label}</a>`;
+      const links=(info.gl!=null?plink('https://demonlist.org/profile/'+encodeURIComponent(info.gl),'GL','профиль на Global Demonlist'):'')
+        +pcs.map((id,i)=>plink('https://pointercrate.com/demonlist/statsviewer?player='+encodeURIComponent(id),pcs.length>1?'PC '+(i+1):'PC','профиль на Pointercrate')).join('');
+      detail=`<div class="plrow"><h3>${esc(info.name)}</h3>${links}<span class="notewrap"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><span class="mut" title="уровней на карте">уровней: ${mapNodes(pid).length}</span></div>
+        <div class="plrow"><button id="mz-link" class="${LINK?'act':''}" title="выбрать два уровня и задать мнение о них">Связать</button>${LINK?`<span class="mut">${LINKSRC==null?'выберите первый уровень':'выберите второй уровень'} · Esc — отмена</span>`:''}${listBlock(pid)}</div>
+        <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
+          <div class="ovl zoom"><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту">вписать</button></div>
+          <details class="ovl help" ${HELPOPEN?'open':''}><summary title="как пользоваться картой">?</summary><div>${MAPHELP}</div></details>
+          <div class="ovl legend"><span><i class="ok"></i>подтверждено ✓</span><span><i></i>не подтверждено</span><span><i class="yt"></i>из YouTube</span><span><i class="bad"></i>говорили разное</span></div>
+          <div id="mapside">${mapSide(pid)}</div></div>`;
     }
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0;
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
-    box.innerHTML=`${ytHint}<div class="cols"><div><input type="search" id="plsearch" placeholder="поиск игрока (от 2 букв)" value="${esc(plQ)}" style="width:100%"><div id="pllist" style="max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div>${detail}</div></div>`;
+    box.innerHTML=`<div class="cols"><div class="plcol">${ytHint}<input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}"><div class="plg plhead"><span>игрок</span><small></small><small title="ваши мнения">мои</small><small title="мнения из YouTube">YT</small></div><div id="pllist">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div class="plmain">${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
-    $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim().length>=2){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
+    $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim()){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
     $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;MAPSEL=null;LINK=false;LINKSRC=null;renderPlayers();}};
     if($('#ytretry')) $('#ytretry').onclick=async()=>{YT=null;await ensureYt(true);renderPlayers();};
     if(pid!=null){
       $('#plnote').oninput=e=>setNote({id:pid},e.target.value);
       bindMap(pid);
+      const help=box.querySelector('.help'); help.ontoggle=()=>{HELPOPEN=help.open;};
       bindListBlock(box);
       $('#mapside').onclick=e=>{
         if(ppClick(e,()=>{MAPSEL=null;})) return;
         const b=e.target.closest('[data-nd]'); if(!b) return;
         e.preventDefault(); const act=b.dataset.nd;
-        if(act==='link'){LINK=true;LINKSRC=MAPSEL.id;MAPSEL=null;renderPlayers();}
+        if(act==='close'){MAPSEL=null;renderPlayers();}
+        else if(act==='link'){LINK=true;LINKSRC=MAPSEL.id;MAPSEL=null;renderPlayers();}
         else if(act==='rm') setRm(pid,MAPSEL.id,!model(pid).rm.has(MAPSEL.id));
         else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b};renderPlayers();}
       };
@@ -1428,6 +1476,8 @@ async function renderPlayers(){
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||MAPSEL)){LINK=false;LINKSRC=null;MAPSEL=null;renderPlayers();}});
 
+let plResize=null;
+window.addEventListener('resize',()=>{clearTimeout(plResize);plResize=setTimeout(()=>{if(TAB==='pl'&&userIdle())renderPlayers();},200);});
 
 /* ---------- общее ---------- */
 function renderAll(){renderLadder();renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
