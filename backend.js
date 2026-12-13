@@ -318,13 +318,13 @@
     return out;
   }
 
-  const OPS_PATH = 'pc_opinions_v2.json', OLD_OPS_PATH = 'pc_opinions.json';
+  const OPS_PATH = 'pc_opinions_v2.json';
   const SYNC = { who: '', whoTok: '', cfg: null, busy: false, error: null, last: null, version: 0 };
   function syncCfg() {
     if (!SYNC.cfg) {
       const c = load('pcSync', {});
       SYNC.cfg = isObj(c) ? c : {};
-      SYNC.cfg.path = OPS_PATH;   // файл мнений нового формата; старый pc_opinions.json читается только при переносе
+      SYNC.cfg.path = OPS_PATH;   // в этом файле комментарии об игроках
       if (SYNC.cfg.auto === undefined) SYNC.cfg.auto = true;
     }
     return SYNC.cfg;
@@ -463,7 +463,7 @@
   }
 
   // ------------------------------------------------------------ события-мнения (база мнений с датами и историей)
-  // Каждое мнение - отдельное событие {id, p: игрок, k: gt|q|cm|rm|ex, a, b, c, d: дата мнения, s: m|y, v, x, ok, off, t, _t}.
+  // Каждое мнение - отдельное событие {id, p: игрок, k: gt|eq|cm|rm|ex, a, b, c, d: дата и время мнения, from, fromText, s: m|y, v, x, ok, off, t, _t}.
   // События не удаляются: «отозванное» помечается off, поэтому видна вся история. Сливаются по id, побеждает больший _t.
   const EV_PATH = 'pc_opinion_log.json';
   const localEvents = () => load('pcEvents', {});
@@ -481,152 +481,7 @@
   const EV_SPEC = { path: EV_PATH, merge: (a, b) => mergeEvents(a, b), get: () => localEvents(), set: v => save('pcEvents', v), msg: 'opinion log', pretty: false };
   async function doSync() {
     await syncFile(OPS_SPEC);
-    await opsToEvents(true);   // мнения, пришедшие со старым форматом (по целям), переводим в события
     await syncFile(EV_SPEC);
-  }
-
-  // ------------------------------------------------------------ перенос мнений со старых ID на новые
-  // Раньше уровни хранились под id демона Pointercrate (или -id уровня Global), игроки - под наименьшим id на Pointercrate
-  // (или -id на Global). Теперь: уровни - внутриигровой id, игроки - ключ из links.json. Старые мнения (в браузере и в
-  // старом файле pc_opinions.json) один раз переводятся и сливаются с новыми.
-  async function migMaps() {
-    const lv = await getData('levels.json'), pl = await getData('players.json');
-    const pcLevel = new Map(), glLevel = new Map(), pcKey = new Map();
-    Object.values(lv).forEach(l => { if (l.pc) pcLevel.set(l.pc.id, l.id); if (l.gl) glLevel.set(l.gl.id, l.id); });
-    for (const [key, v] of Object.entries(pl)) v[1].forEach(id => pcKey.set(id, key));
-    const level = old => { const n = Number(old); if (!Number.isInteger(n)) return null; const r = n > 0 ? pcLevel.get(n) : glLevel.get(-n); return r === undefined ? null : r; };
-    const player = old => {
-      const n = Number(old); if (!Number.isInteger(n) || n === 0) return null;
-      const key = n > 0 ? pcKey.get(n) : String(-n);
-      if (key === undefined) return null;
-      return playerNum(key, pl[key] ? pl[key][1] : []);
-    };
-    return { level, player };
-  }
-  function convertOps(old, M) {
-    const out = {};
-    if (!isObj(old)) return out;
-    const arr = a => (Array.isArray(a) ? a.map(M.level).filter(x => x != null) : a);
-    const conv = o => {
-      const c = { ...o };
-      for (const k of ['order', 'unkLevels', 'removedLevels', 'conf']) if (Array.isArray(o[k])) c[k] = arr(o[k]);
-      if (Array.isArray(o.unkPairs)) {
-        c.unkPairs = o.unkPairs.map(pr => (Array.isArray(pr) ? pr.map(M.level) : [null])).filter(pr => pr.length === 2 && pr[0] != null && pr[1] != null);
-      }
-      if (isObj(o.comments)) {
-        c.comments = {};
-        for (const [lid, text] of Object.entries(o.comments)) { const nl = M.level(lid); if (nl != null) c.comments[nl] = text; }
-      }
-      return c;
-    };
-    for (const key of Object.keys(old)) {
-      if (key === 'players' || key === 'players_t' || !isObj(old[key])) continue;
-      const nk = M.level(key); if (nk == null) continue;
-      const tgt = out[nk] || (out[nk] = {});
-      for (const [pid, o] of Object.entries(old[key])) {
-        const np = M.player(pid); if (np == null || !isObj(o)) continue;
-        const c = conv(o);
-        if (!isObj(tgt[np]) || (c._t || 0) >= (tgt[np]._t || 0)) tgt[np] = c;   // два старых id одного человека - берём более свежий
-      }
-    }
-    const notes = {}, times = {};
-    const pa = isObj(old.players) ? old.players : {}, ta = isObj(old.players_t) ? old.players_t : {};
-    for (const pid of new Set([...Object.keys(pa), ...Object.keys(ta)])) {
-      const np = M.player(pid); if (np == null) continue;
-      const t = ta[pid] || 0;
-      if (np in times && times[np] > t) continue;
-      if (pid in pa) notes[np] = pa[pid]; else delete notes[np];
-      if (t) times[np] = t;
-    }
-    out.players = notes; out.players_t = times;
-    return out;
-  }
-  let migP = null, migFailAt = 0;
-  async function migrate() {
-    const needLocal = !load('pcMig2', false);
-    const cfg0 = syncCfg();
-    const remoteTag = 'pcMig2r:' + (cfg0.repo || '');
-    const needRemote = syncReady() && !load(remoteTag, false);
-    if (!needLocal && !needRemote) return;
-    const M = await migMaps();   // если новых данных ещё нет - позже попробуем снова
-    let acc = localOps();
-    if (needLocal) {
-      const oldLocal = load('pcOpinions', null);
-      if (isObj(oldLocal) && Object.keys(oldLocal).length) acc = mergeOps(acc, convertOps(oldLocal, M));
-    }
-    if (needRemote) {
-      const r = await gh('GET', `/repos/${cfg0.repo}/contents/${OLD_OPS_PATH.split('/').map(encodeURIComponent).join('/')}`, cfg0.branch ? { ref: cfg0.branch } : null);
-      if (r.status === 200) {
-        const j = await r.json();
-        let remote = {};
-        try { remote = JSON.parse(fromB64(j.content || '') || '{}'); } catch (e) { throw new Error('GitHub: старый файл мнений - не корректный JSON'); }
-        acc = mergeOps(acc, convertOps(remote, M));
-      } else if (r.status !== 404) {
-        throw new Error(await ghError(r, 'чтение старого файла мнений'));
-      }
-    }
-    save('pcOpinions2', acc); SYNC.version++;
-    if (needLocal) save('pcMig2', true);
-    if (needRemote) save(remoteTag, true);
-  }
-  function ensureMigrated() {
-    if (Date.now() - migFailAt < 30000) return Promise.resolve();
-    if (!migP) migP = migrate().catch(e => { migFailAt = Date.now(); SYNC.error = SYNC.error || ('перенос мнений: ' + (e.message || e)); }).finally(() => { migP = null; });
-    return migP;
-  }
-
-
-  // ------------------------------------------------------------ перевод мнений «по целям» в события
-  // Старая модель: для каждой цели - порядок уровней игрока, «?», галочки, комментарии. Теперь каждое такое мнение - событие.
-  // Id событий детерминированные: если несколько человек переводят одни и те же данные, получается одно и то же.
-  async function opsToEvents(afterSync) {
-    const cfg = syncCfg();
-    const flag = afterSync && syncReady() ? 'pcMig3r:' + (cfg.repo || '') : 'pcMig3';
-    if (load(flag, false)) return;
-    const lv = await getData('levels.json');   // если данных ещё нет - позже попробуем снова
-    const posOf = {};
-    for (const l of Object.values(lv)) posOf[l.id] = l.pc ? l.pc.position : (l.gl && l.gl.placement != null ? l.gl.placement : 1e9);
-    const day = ms => new Date(ms || 0).toISOString().slice(0, 10);
-    const evs = {};
-    const put = e => { const x = evs[e.id]; if (!x || e._t >= x._t) evs[e.id] = e; };
-    const ops = localOps();
-    for (const [T, pm] of Object.entries(ops)) {
-      if (T === 'players' || T === 'players_t' || !isObj(pm)) continue;
-      const t = Number(T), posT = posOf[t] ?? 1e9;
-      for (const [pid, o] of Object.entries(pm)) {
-        if (!isObj(o)) continue;
-        const p = Number(pid), ms = o._t || 0, d = day(ms);
-        const mk = (id, k, a, b, extra) => put({ id, p, k, a, ...(b != null ? { b } : {}), d, s: 'm', t: ms, _t: ms, ...extra });
-        const conf = new Set(o.conf || []), ord = Array.isArray(o.order) ? o.order : null;
-        const unkL = new Set(o.unkLevels || []);
-        const pairQ = new Set((o.unkPairs || []).map(([x, y]) => (x < y ? x + ':' + y : y + ':' + x)));
-        const iT = ord ? ord.indexOf(t) : -1;
-        const cand = new Set([...conf, ...(ord || [])]);
-        cand.delete(t);
-        for (const l of cand) {
-          const k = l < t ? l + ':' + t : t + ':' + l;
-          const isQ = unkL.has(l) || unkL.has(t) || pairQ.has(k);
-          if (isQ) { mk(`m:${p}:${t}:q:${l}`, 'q', t, l, { ok: conf.has(l) }); continue; }
-          const rel = ord && iT >= 0 && ord.indexOf(l) >= 0 ? (ord.indexOf(l) < iT ? 'up' : 'down') : ((posOf[l] ?? 1e9) < posT ? 'up' : 'down');
-          const def = (posOf[l] ?? 1e9) < posT ? 'up' : 'down';
-          if (!conf.has(l) && rel === def) continue;   // как в листе и не подтверждено - мнением не считаем
-          mk(`m:${p}:${t}:gt:${l}`, 'gt', rel === 'up' ? l : t, rel === 'up' ? t : l, { ok: conf.has(l) });
-        }
-        for (const l of unkL) if (l !== t && !cand.has(l)) mk(`m:${p}:${t}:q:${l}`, 'q', t, l, { ok: false });
-        for (const [x, y] of (o.unkPairs || [])) if (x !== t && y !== t) mk(`m:${p}:${t}:q:${x}:${y}`, 'q', x, y, { ok: false });
-        for (const l of (o.removedLevels || [])) mk(`rm:${p}:${l}`, 'rm', l, null, {});
-        if (o.excluded) mk(`ex:${p}:${t}`, 'ex', t, null, {});
-        for (const [l, text] of Object.entries(o.comments || {})) if (String(text).trim()) mk(`cm:${p}:${l}`, 'cm', Number(l), null, { c: String(text) });
-      }
-    }
-    if (Object.keys(evs).length) { save('pcEvents', mergeEvents(localEvents(), evs)); SYNC.version++; }
-    save(flag, true);
-  }
-  let evMigP = null;
-  function ensureEvents() {
-    if (load('pcMig3', false)) return Promise.resolve();
-    if (!evMigP) evMigP = ensureMigrated().then(() => opsToEvents(false)).catch(() => {}).finally(() => { evMigP = null; });
-    return evMigP;
   }
 
   // файлы игроков: data/pl/<id % 64>.json -> {id игрока: [[id уровня, процент, видео], ...]}
@@ -640,7 +495,7 @@
     if (!syncReady()) return Promise.resolve('GitHub не настроен');
     const job = syncChain.then(async () => {
       SYNC.busy = true;
-      try { await ensureMigrated(); await doSync(); SYNC.error = null; SYNC.last = Math.floor(Date.now() / 1000); }
+      try { await doSync(); SYNC.error = null; SYNC.last = Math.floor(Date.now() / 1000); }
       catch (e) { SYNC.error = e.message || String(e); }
       finally { SYNC.busy = false; }
       return SYNC.error;
@@ -689,7 +544,7 @@
           } catch (e) { return { error: e.message }; }
         case '/api/ytops':     // мнения из описаний YouTube: {rows, note}
           try { return await loadYt(q.get('force') === '1'); } catch (e) { return { rows: [], error: e.message }; }
-        case '/api/events': await ensureEvents(); return { events: localEvents() };
+        case '/api/events': return { events: localEvents() };
         case '/api/player':   // все уровни игрока: [[id уровня, процент, видео], ...]
           try { return { levels: await playerLevels(Number(q.get('id'))) }; } catch (e) { return { error: e.message }; }
         case '/api/playersearch':   // поиск игрока по нику
@@ -699,7 +554,7 @@
             out.sort((x, y) => x.st - y.st || x.name.localeCompare(y.name));
             return { players: out.slice(0, 60).map(({ id, name }) => ({ id, name })) };
           } catch (e) { return { error: e.message, players: [] }; }
-        case '/api/opinions': await ensureMigrated(); return localOps();
+        case '/api/opinions': return localOps();
         case '/api/yt': return { set: true };   // даты видео уже посчитаны в data/, ключ в браузере не нужен
         case '/api/sync': return syncPublic();
       }
@@ -717,7 +572,6 @@
         return { started: startJob(params) };
       }
       case '/api/opinions': {
-        await ensureMigrated();
         const key = String(body.key);
         const incoming = key === 'players'
           ? { players: body.opinions || {}, players_t: body.times || {} }
@@ -727,7 +581,6 @@
         return { ok: true };
       }
       case '/api/events': {   // body.events: {id: событие}; сливаем по _t, чужие правки не затираем
-        await ensureEvents();
         save('pcEvents', mergeEvents(localEvents(), body.events || {}));
         schedulePush();
         return { ok: true };
