@@ -3,15 +3,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>o-tracker</title>
 <style>
-:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--card:#f4f4f6;--line:#dcdce0;--acc:#4f46e5;
---up:#c2410c;--upbg:#ffedd5;--down:#1d4ed8;--downbg:#dbeafe;--unk:#52525b;--unkbg:#e4e4e7;--tgt:#fef3c7}
-@media (prefers-color-scheme:dark){:root{--bg:#18181b;--fg:#ececf0;--mut:#9a9aa3;--card:#232328;--line:#3a3a42;--acc:#818cf8;
---up:#fdba74;--upbg:#4a2a12;--down:#93c5fd;--downbg:#172554;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}}
+:root{color-scheme:dark;--bg:#18181b;--fg:#ececf0;--mut:#9a9aa3;--card:#232328;--line:#3a3a42;--acc:#818cf8;
+--up:#fdba74;--upbg:#4a2a12;--down:#93c5fd;--downbg:#172554;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:end}
-header label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
-header input[type=number]{width:84px}
+html,body{height:100%}
+body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
+header,#levelbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 10px;min-height:38px;border-bottom:1px solid var(--line)}
+#levelbar{gap:14px;padding-top:4px;padding-bottom:4px}
+#levelbar label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:12px}
+#levelbar .num{align-self:center}
+header button,#levelbar button{padding:3px 9px;border-radius:4px}
+header button.on,#levelbar button.on{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.seg{display:inline-flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}
+#btn-sync{width:26px;height:26px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
+#btn-sync i{width:9px;height:9px;border-radius:50%;background:#71717a}
+#btn-sync.ok i{background:#22c55e}#btn-sync.busy i{background:#eab308}#btn-sync.bad i{background:#ef4444}
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .num{align-self:flex-start;display:inline-flex;align-items:stretch;border:1px solid var(--line);border-radius:8px;background:var(--bg);overflow:hidden;transition:border-color .15s}
@@ -32,11 +38,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .dd-opt{padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
 .dd-opt:hover{background:color-mix(in srgb,var(--acc) 18%,transparent)}
 .dd-opt.on{color:var(--acc);font-weight:600}
-.chk{flex-direction:row!important;align-items:center;gap:5px!important;padding-bottom:6px}
-.srcbox{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px}
-.srcbox div{display:flex;gap:4px}
-.srcbox button{font-size:12px;color:var(--fg);padding:2px 7px}
-.srcbox button.on{border-color:var(--acc);background:var(--acc);color:#fff}
 #lvlpick{position:fixed;z-index:40;width:min(300px,92vw);padding:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0005}
 #lvlpick input{width:100%}
 #lvllist{max-height:300px;overflow:auto;margin-top:6px}
@@ -47,12 +48,12 @@ button{padding:5px 11px;border:1px solid var(--line);border-radius:6px;backgroun
 button:hover{border-color:var(--acc)}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 button:disabled{opacity:.5;cursor:default}
-#status{color:var(--mut);font-size:13px;padding-bottom:6px}
-#status.err{color:#dc2626;white-space:pre-wrap}
-nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line)}
-nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px}
-nav button.on{border-bottom-color:var(--acc);color:var(--acc);font-weight:600}
-main{padding:16px}
+#status{flex:1;min-width:0;padding:0 10px;color:var(--mut);font-size:12px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status.err{color:#f87171;white-space:pre-wrap}
+nav{display:flex;align-self:stretch}
+header nav button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:0 14px}
+header nav button.on{border-bottom-color:var(--acc);background:none;color:var(--fg)}
+main{flex:1;min-height:0;overflow:auto;padding:12px 16px}
 .hidden{display:none!important}
 .cards{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .card{background:var(--card);border-radius:10px;padding:10px 16px;min-width:130px}
@@ -61,7 +62,7 @@ main{padding:16px}
 .card.up b{color:var(--up)}.card.down b{color:var(--down)}.card.unk b{color:var(--unk)}
 table{border-collapse:collapse;width:100%}
 th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--bg)}
+th{font-size:12px;color:var(--mut);font-weight:600;position:sticky;top:-12px;background:var(--bg)}
 td.n{text-align:center;white-space:nowrap}
 .chip{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border-radius:99px;font-size:12px;white-space:nowrap}
 .chip.up{background:var(--upbg);color:var(--up)}
@@ -207,29 +208,27 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 </style></head>
 <body>
 <header>
-  <label>Целевой демон<input id="f-target" type="number" min="1"></label>
+  <nav><button id="t-level" class="on">Уровень</button><button id="t-pl">Игроки</button></nav>
+  <div id="status"></div>
+  <span class="seg">
+    <button type="button" data-rec="gl" title="рекорды: Global Demonlist">GL</button>
+    <button type="button" data-rec="pc" title="рекорды: Pointercrate">PC</button>
+    <button type="button" id="f-22" class="on" title="только видео, залитые после выхода 2.2">2.2+</button></span>
+  <button class="pri" id="btn-load">Обновить</button>
+  <button id="btn-sync" title="Синхронизация с GitHub" aria-label="GitHub"><i></i></button>
+</header>
+<div id="levelbar">
+  <span class="seg"><button id="t-sum" class="on">Итоги</button><button id="t-op">Мнения</button></span>
+  <label>Целевой<input id="f-target" type="number" min="1"></label>
   <label>Верх. граница<input id="f-top" type="number" min="1"></label>
   <label>Нижн. граница<input id="f-bottom" type="number" min="1"></label>
-  <label class="chk"><input id="f-ver" type="checkbox" checked>верификаторы</label>
-  <div class="srcbox">Позиции<div>
-    <button type="button" data-pos="pc" title="Pointercrate">PC</button>
-    <button type="button" data-pos="gl" title="Global Demonlist">GL</button></div></div>
-  <div class="srcbox">Рекорды<div>
-    <button type="button" data-rec="pc" title="Pointercrate">PC</button>
-    <button type="button" data-rec="gl" title="Global Demonlist">GL</button></div></div>
-  <div class="srcbox">Видео<div>
-    <button type="button" id="f-22" class="on" title="только видео, залитые после выхода 2.2">2.2+</button></div></div>
-  <button class="pri" id="btn-load">Загрузить</button>
-  <button id="btn-sync" title="Синхронизация с GitHub">⚪ GitHub</button>
-  <div id="status"></div>
-</header>
-<nav>
-  <button id="t-sum" class="on">Итоги</button>
-  <button id="t-op">Мнения</button>
-  <button id="t-pl">Игроки</button>
-</nav>
+  <label><input id="f-ver" type="checkbox" checked>верификаторы</label>
+  <span class="seg">лист
+    <button type="button" data-pos="pc">Pointercrate</button>
+    <button type="button" data-pos="gl">Global</button></span>
+</div>
 <main>
-  <section id="tab-sum"><p class="hint">Загрузите данные, чтобы увидеть результат.</p></section>
+  <section id="tab-sum"><p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p></section>
   <section id="tab-op" class="hidden"></section>
   <section id="tab-pl" class="hidden"></section>
 </main>
@@ -580,7 +579,7 @@ async function ensureCat(){
 let LAST_ROWS=[];
 function renderSummary(){
   const box=$('#tab-sum');
-  if(!DATA){box.innerHTML='<p class="hint">Загрузите данные, чтобы увидеть результат.</p>';return;}
+  if(!DATA){box.innerHTML='<p class="hint">Заполните целевой и границы, затем нажмите «Обновить».</p>';return;}
   const rows=Object.values(DATA.levels).map(l=>{
     const ps=DATA.players.filter(p=>!isEx(p)&&p.levels.includes(l.id)&&!isRm(p,l.id));
     const g={up:[],down:[],eq:[],unk:[]}, off={up:[],down:[],eq:[],unk:[]};   // off - не подтверждённые; eq (равны) в подсчётах не участвует
@@ -620,7 +619,7 @@ function renderSummary(){
     return c.length?` <small title="${esc(c.map(x=>x.name+': '+x.cmt).join('\n'))}">💬${c.length}</small>`:'';
   };
   box.innerHTML=`
-   <p class="hint">Позиции: ${DATA.src.pos==='gl'?'Global':'Pointercrate'} · рекорды: ${[DATA.src.pc&&'Pointercrate',DATA.src.gl&&'Global'].filter(Boolean).join(' + ')}<br>
+   <p class="hint">Лист: ${DATA.src.pos==='gl'?'Global':'Pointercrate'} · рекорды: ${[DATA.src.pc&&'Pointercrate',DATA.src.gl&&'Global'].filter(Boolean).join(' + ')}<br>
      ${DATA.only22.on?`Только 2.2+: отсеяно прохождений ${DATA.only22.old}, оставлено без известной даты ${DATA.only22.nodate}.<br>`:''}
      Целевой: <b>#${T.pos} ${esc(T.name)}</b> · диапазон #${DATA.range[0]}–#${DATA.range[1]} ·
      прошли целевой: ${DATA.totalCompleters}, из них с рекордами в диапазоне: ${DATA.players.length}, без: ${DATA.withoutCount}${exN?`, вычеркнуто вручную: ${exN}`:''}.<br>
@@ -680,7 +679,7 @@ $('#tab-sum').onclick=e=>{   // плашка без видео: на телеф�
 };
 $('#pop').onmouseenter=()=>clearTimeout(popTimer);
 $('#pop').onmouseleave=hideLater;
-window.addEventListener('scroll',hidePop);
+$('main').addEventListener('scroll',hidePop);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hidePop();});
 
 function goRecord(p,l){
@@ -807,7 +806,7 @@ function ppClick(e,done){
 let OPEN=null;   // раскрытая панель у уровня: {id, panel: 'pair'|'cmt', pre}
 function renderOpinions(){
   const box=$('#tab-op');
-  if(!DATA){box.innerHTML='<p class="hint">Сначала загрузите данные.</p>';return;}
+  if(!DATA){box.innerHTML='<p class="hint">Сначала нажмите «Обновить».</p>';return;}
   if(!DATA.players.length){box.innerHTML='<p class="hint">Нет игроков с рекордами в диапазоне.</p>';return;}
   if(SEL==null||!DATA.players.some(p=>p.id===SEL)) SEL=DATA.players[0].id;
   const q=filterQ.toLowerCase();
@@ -816,7 +815,7 @@ function renderOpinions(){
     return `<div class="pi ${p.id===SEL?'on':''} ${isEx(p)?'ex':''}" data-p="${p.id}"><span>${esc(p.name)}</span>
       <small>${profileLink(p,'↗')} ${getNote(p)?'📝':''}${bd.man?' ✎'+bd.man:''}${bd.conf?' ✓'+bd.conf:''}${bd.warn?' ⚠'+bd.warn:''}${bd.rm?` −${bd.rm}`:''} <button class="x" data-ex="${p.id}" title="${isEx(p)?'вернуть игрока':'вычеркнуть игрока'}">${isEx(p)?'↩':'✕'}</button></small></div>`;}).join('');
   const p=DATA.players.find(x=>x.id===SEL);
-  const prevList=$('#plist'), listScroll=prevList?prevList.scrollTop:0, pageScroll=window.scrollY;
+  const prevList=$('#plist'), listScroll=prevList?prevList.scrollTop:0, pageScroll=$('main').scrollTop;
   box.innerHTML=`<div class="cols">
     <div><input type="search" id="psearch" placeholder="поиск игрока" value="${esc(filterQ)}" style="width:100%"><div id="plist">${list}</div></div>
     <div id="editor"></div></div>`;
@@ -827,7 +826,7 @@ function renderOpinions(){
     if(x){const pl=DATA.players.find(q=>q.id===+x.dataset.ex);setEx(pl.id,tid(),!isEx(pl));return;}
     const el=e.target.closest('.pi');if(el)go(()=>{SEL=+el.dataset.p;OPEN=null;renderOpinions();});};
   renderEditor(p);
-  $('#plist').scrollTop=listScroll; window.scrollTo(0,pageScroll);
+  $('#plist').scrollTop=listScroll; $('main').scrollTop=pageScroll;
 }
 function renderEditor(p){
   const T=tid(), m=model(p.id);
@@ -1294,7 +1293,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TAB==='pl'&&(LINK||
 function renderAll(){renderSummary();renderOpinions();if(TAB==='pl')renderPlayers();}
 /* ---------- кнопки браузера «назад» и «вперёд» ---------- */
 history.scrollRestoration='manual';
-const here=()=>({tab:TAB,sel:SEL,y:window.scrollY});   // «где мы сейчас»
+const here=()=>({tab:TAB,sel:SEL,y:$('main').scrollTop});   // «где мы сейчас»
 // любой переход делаем через go(): она запоминает его в истории браузера
 function go(change){
   const old=here();
@@ -1306,7 +1305,7 @@ window.addEventListener('popstate',e=>{         // нажали «назад» �
   const s=e.state; if(!s||!DATA) return;
   SEL=s.sel; OPEN=null; filterQ='';
   tab(s.tab); renderOpinions(); renderSummary(); if(s.tab==='pl') renderPlayers();
-  window.scrollTo(0,s.y);
+  $('main').scrollTop=s.y;
 });
 function tab(name){
   hidePop();
@@ -1317,7 +1316,12 @@ function tab(name){
   $('#t-sum').classList.toggle('on',name==='sum');
   $('#t-op').classList.toggle('on',name==='op');
   $('#t-pl').classList.toggle('on',name==='pl');
+  $('#t-level').classList.toggle('on',name!=='pl');
+  $('#levelbar').classList.toggle('hidden',name==='pl');
+  if(name!=='pl') LVL=name;
 }
+let LVL='sum';   // что было открыто внутри «Уровня»: итоги или мнения
+$('#t-level').onclick=()=>go(()=>{tab(LVL);LVL==='op'?renderOpinions():renderSummary();});
 $('#t-sum').onclick=()=>go(()=>{tab('sum');renderSummary();});
 $('#t-op').onclick=()=>go(()=>{tab('op');renderOpinions();});
 $('#t-pl').onclick=()=>go(()=>{tab('pl');renderPlayers();});
@@ -1329,8 +1333,10 @@ function paintSrc(){              // подсвечиваем нажатые к�
   document.querySelectorAll('[data-pos]').forEach(b=>b.classList.toggle('on',b.dataset.pos===POS_SRC));
   document.querySelectorAll('[data-rec]').forEach(b=>b.classList.toggle('on',REC[b.dataset.rec]));
 }
-const askReload=()=>{$('#status').textContent='нажмите «Загрузить», чтобы применить';$('#status').className='';};
-document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{POS_SRC=b.dataset.pos;paintSrc();askReload();});
+const askReload=()=>{$('#status').textContent='нажмите «Обновить», чтобы применить';$('#status').className='';};
+document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{POS_SRC=b.dataset.pos;paintSrc();
+  // лист меняет номера уровней везде, поэтому применяем сразу (если уже не идёт загрузка)
+  $('#btn-load').disabled?askReload():$('#btn-load').click();});
 document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{
   const k=b.dataset.rec, other=k==='pc'?'gl':'pc';
   if(REC[k]&&!REC[other]) return;   // последний источник выключить нельзя
@@ -1368,19 +1374,19 @@ async function poll(){
 $('#btn-load').onclick=async()=>{
   const body={target:+$('#f-target').value,top:+$('#f-top').value,bottom:+$('#f-bottom').value,
     verifier:$('#f-ver').checked,refresh:false,glob:REC.gl,pc:REC.pc,pos_src:POS_SRC,only22:ONLY22};
-  if(!body.target||!body.top||!body.bottom){$('#status').textContent='Заполните позиции';return;}
+  if(!body.target||!body.top||!body.bottom){$('#status').textContent='Заполните целевой и границы';return;}
   await api('/api/load',body); poll();
 };
 /* ---------- синхронизация с GitHub ---------- */
 const fmtT=t=>t?new Date(t*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
 function paintSync(st){
-  const b=$('#btn-sync'); let dot='⚪', tip='GitHub не настроен — нажмите, чтобы настроить';
+  const b=$('#btn-sync'); let cls='', tip='GitHub не настроен — нажмите, чтобы настроить';
   if(st.configured){
-    if(st.error){dot='🔴';tip='Ошибка: '+st.error;}
-    else if(st.busy){dot='🟡';tip='синхронизация...';}
-    else{dot='🟢';tip=st.last?'синхронизировано в '+fmtT(st.last):'настроено, ещё не синхронизировалось';}
+    if(st.error){cls='bad';tip='Ошибка: '+st.error;}
+    else if(st.busy){cls='busy';tip='синхронизация...';}
+    else{cls='ok';tip=st.last?'синхронизировано в '+fmtT(st.last):'настроено, ещё не синхронизировалось';}
   }
-  b.textContent=`${dot} GitHub`; b.title=tip;
+  b.className=cls; b.title='GitHub: '+tip;
 }
 async function fetchOps(){
   const st=await api('/api/sync'); OPSV=st.version;   // версию читаем до файла: так не пропустим правки, пришедшие между запросами
@@ -1428,7 +1434,7 @@ syncPoll();
   fillForm(s.params||s.last);
   if(s.running) poll();
   else if(s.data) await setData(s.data);
-  else if(s.error){$('#status').textContent=s.error;$('#status').className='err';}
+  else if($('#f-target').value&&$('#f-top').value&&$('#f-bottom').value) $('#btn-load').click();   // обновляем сами при открытии
 })();
 </script>
 </body></html>
