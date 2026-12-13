@@ -253,8 +253,11 @@
       const foundGl = withId.filter(d => d.hasGl).length;
       const levels = {};
       rng.forEach(pos => { const d = demons.get(pos); levels[String(d.id)] = { id: d.id, pos, name: d.name }; });
+      // видео и верифер целевого уровня - для карточки в левой колонке вкладки «Уровень»
+      const vr = posSrc === 'gl' ? (t.glVerifier || t.pcVerifier) : (t.pcVerifier || t.glVerifier);
+      const verName = vr ? ((players[vr.key] || [])[0] || String(vr.key)) : null;
       STATE.data = {
-        target: { id: t.id, pos: t.position, name: t.name },
+        target: { id: t.id, pos: t.position, name: t.name, video: t.video || null, verifier: verName },
         levels,
         players: playersOut,
         withoutCount: mainPlayers.size - hits.size,
