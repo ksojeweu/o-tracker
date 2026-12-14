@@ -1365,7 +1365,7 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=`5:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`6:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='', FINDOPEN=false, LEVOPEN=false;
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
 let LEVH=(()=>{try{return +localStorage.getItem('pcLevH')||99;}catch(e){return 99;}})();
@@ -1387,9 +1387,25 @@ function boxOf(ids,P){   // рамка вокруг уровней
   const W=Math.ceil((x1-x0+GL-1)/PX)*PX-GL, H=Math.ceil((y1-y0+GL-1)/STEP)*STEP-GL, ex=(W-(x1-x0))/2;
   return {x0:x0-ex,x1:x1+ex,y0,y1:y0+H};
 }
+// «Башня» - блок, который намного выше, чем всё остальное, разложенное ровными рядами.
+// Возвращает план треугольника (номер башни и высоты колонок по бокам) или null. Размеры блоков - в клетках сетки.
+function pyramidPlan(sizes){
+  let t=0; sizes.forEach((o,i)=>{if(o.rows>sizes[t].rows) t=i;});
+  const T=sizes[t]; if(!T||T.rows<8) return null;
+  const A=sizes.reduce((s,o,i)=>i===t?s:s+o.cols*o.rows,0);   // сколько клеток занимают остальные
+  const flat=Math.ceil(Math.sqrt(A)/1.5);   // примерная высота, если разложить их без башни
+  if(!A||T.rows<1.6*flat) return null;
+  const n=Math.max(3,Math.ceil(A/(.45*T.rows))-1);   // колонок с каждой стороны
+  // чем ближе к башне, тем колонка выше: веса n, n-1, ... 1
+  const h=Array.from({length:n},(_,i)=>Math.floor(A*(n-i)/(n*(n+1))));
+  let left=A-2*h.reduce((a,b)=>a+b,0);
+  const L=[...h], R=[...h];
+  for(let i=0;left>0;i++,left--) (i%2?R:L)[Math.floor(i/2)%n]++;
+  return {t,n,heights:[...L.reverse(),...Array(T.cols).fill(0),...R]};
+}
 // Сетка: рамка по ширине всегда занимает целое число колонок (PX), поэтому блоки стоят ровными рядами без щелей.
 // Занятость хранится по колонкам: списком отрезков по высоте. Ищем самое высокое свободное место, ближнее к центру.
-function packSpot(occ,x0g,NC,wc,h){
+function packSpot(occ,x0g,NC,wc,h,floor=Infinity){
   let best=null;
   for(let c0=0;c0<=NC-wc;c0++){
     const ys=new Set([0]);
@@ -1399,7 +1415,7 @@ function packSpot(occ,x0g,NC,wc,h){
       let ok=true;
       for(let c=c0;c<c0+wc&&ok;c++) for(const [p,z] of occ.get(c)||[]) if(p<y+h+GL-1&&z>y-GL+1){ok=false;break;}
       if(!ok) continue;
-      const sc=y*1e4+Math.abs(cx);
+      const sc=(y+h>floor+1?1e9:0)+y*1e4+Math.abs(cx);   // ниже пола треугольника - только если больше некуда
       if(!best||sc<best.sc) best={x,y,sc};
       break;   // это самое высокое свободное в этих колонках
     }
@@ -1412,7 +1428,12 @@ function compact(pid,first){
   const st=MAPST[pid];
   const L=st.comps.map(c=>{const b=boxOf(c.ids,st.P);return {c,b,w:Math.max(1,Math.round((b.x1-b.x0+GL)/PX)),h:b.y1-b.y0,hot:c.ids.includes(first)};});
   const rest=L.filter(o=>!o.hot), base=rest.length?rest:L;
-  const x0g=Math.min(...base.map(o=>o.b.x0)), y0g=Math.min(...base.map(o=>o.b.y0));
+  const x0g=Math.min(...base.map(o=>o.b.x0));
+  let y0g=Math.min(...base.map(o=>o.b.y0));
+  // треугольник: считаем всё вверх ногами - тогда то же самое «всплытие» прижимает блоки к низу башни
+  const plan=pyramidPlan(L.map(o=>({cols:o.w,rows:Math.round((o.h+GL)/STEP)})));
+  const floor=plan?y0g+L[plan.t].h:0;
+  if(plan){for(const o of L) o.b={...o.b,y0:floor-(o.b.y0+o.h),realY:o.b.y0}; y0g=0;}
   const used=new Set();
   for(const o of L){o.col=Math.round((o.b.x0-x0g)/PX); for(let i=0;i<o.w;i++) used.add(o.col+i);}
   const cols=[...used].sort((a,b)=>a-b);
@@ -1422,7 +1443,7 @@ function compact(pid,first){
     const c0=cols.indexOf(o.col), mine=Array.from({length:o.w},(_,i)=>occ.get(c0+i)||[]).flat();
     const y=[y0g,...mine.map(r=>r[1]+GL)].sort((a,b)=>a-b).find(y=>mine.every(([p,z])=>p>=y+o.h+GL-1||z<=y-GL+1));
     for(let i=0;i<o.w;i++){if(!occ.has(c0+i)) occ.set(c0+i,[]); occ.get(c0+i).push([y,y+o.h]);}
-    const dx=x0g+c0*PX-o.b.x0, dy=y-o.b.y0;
+    const dx=x0g+c0*PX-o.b.x0, dy=plan?floor-(y+o.h)-o.b.realY:y-o.b.y0;
     for(const id of o.c.ids){const q=st.P.get(id);st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});}
   }
 }
@@ -1480,13 +1501,23 @@ function mapLayout(pid,nodes,pairs){
   P.clear();
   const lay=comps.map(c=>{const L=layBlock(c.units),b=boxOf(c.ids,L);return {c,L,b,w:b.x1-b.x0,h:b.y1-b.y0};});
   const area=lay.reduce((s,o)=>s+(o.w+GL)*(o.h+GL),0);
-  const NC=Math.max(1,...lay.map(o=>Math.round((o.w+GL)/PX)),Math.ceil(Math.sqrt(area)*1.5/PX)), x0g=-NC*PX/2;
+  const size=o=>({cols:Math.round((o.w+GL)/PX),rows:Math.round((o.h+GL)/STEP)});
+  const plan=pyramidPlan(lay.map(size));
+  const NC=plan?plan.heights.length:Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(Math.sqrt(area)*1.5/PX)), x0g=-NC*PX/2;
   const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g+1)/PX);c<=Math.floor((r.x1-1-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
-  for(const o of lay){
-    const at=packSpot(occ,x0g,NC,Math.round((o.w+GL)/PX),o.h);
-    for(const [id,q] of o.L) put(id,q.x+at.x-o.b.x0,q.y+at.y-o.b.y0);
-    occAdd(boxOf(o.c.ids,P));
+  const set=(o,x,y)=>{for(const [id,q] of o.L) put(id,q.x+x-o.b.x0,q.y+y-o.b.y0); occAdd(boxOf(o.c.ids,P));};
+  let floor=Infinity;
+  if(plan){   // башню - в середину, над боковыми колонками «занимаем» пустоту: получается треугольник
+    const T=lay[plan.t], rows=size(T).rows;
+    floor=rows*STEP-GL;
+    plan.heights.forEach((h,c)=>{if(h) occ.set(c,[[-STEP,(rows-h)*STEP-GL]]);});
+    set(T,x0g+plan.n*PX,0);
   }
+  lay.forEach((o,i)=>{
+    if(plan&&i===plan.t) return;
+    const at=packSpot(occ,x0g,NC,size(o).cols,o.h,floor);
+    set(o,at.x,at.y);
+  });
   return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
@@ -1576,7 +1607,7 @@ function mapBounds(pid){   // границы содержимого карты
 function fitView(pid,w,h){
   const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
   const {x0,x1,y0,y1}=mapBounds(pid);
-  const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-40)/(y1-y0))*1.0);
+  const k=Math.max(.2,Math.min(1,(w-40)/(x1-x0),(h-75)/(y1-y0))*1.0);
   return {k,tx:w/2-((x0+x1)/2)*k,ty:20-y0*k};
 }
 // начальный вид: большую карту не ужимаем до нечитаемой, а показываем её верх
@@ -1753,7 +1784,12 @@ function bindMap(pid,player){
       const y0=d.from.get(d.ids[0]).y, at=v=>st.P.get(v.ids[0]).y;
       const lo=Math.max(-1e9,...d.u.preds.map(v=>at(v)+MINDY)), hi=Math.min(1e9,...d.u.succs.map(v=>at(v)-MINDY));
       let y=Math.max(lo,Math.min(hi,y0+dy));
-      for(const v of st.units) if(v!==d.u&&Math.abs(at(v)-y)<=SNAP&&at(v)>=lo&&at(v)<=hi&&(snap===null||Math.abs(at(v)-y)<Math.abs(snap-y))) snap=at(v);
+      // куда прилипать по высоте: на уровень других, посередине между этажами своего блока, ровно этаж от соседнего этажа
+      const comp=st.comps.find(c=>c.ids.includes(d.ids[0]));
+      const floors=[...new Set(comp.ids.filter(i=>!d.from.has(i)).map(i=>st.P.get(i).y))];
+      const step=comp.sig.includes(':')?LEVH:STEP;
+      const ty=[...st.units.filter(v=>v!==d.u).map(at), ...floors.flatMap((a,i)=>[a-step,a+step,...floors.slice(i+1).map(b=>(a+b)/2)])];
+      for(const t of ty) if(Math.abs(t-y)<=SNAP/V.k&&t>=lo&&t<=hi&&(snap===null||Math.abs(t-y)<Math.abs(snap-y))) snap=t;
       dy=(snap??y)-y0;
     }
     let snapX=null;
@@ -1769,7 +1805,7 @@ function bindMap(pid,player){
     }
     for(const [id,q] of d.from) st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});
     g.innerHTML=mapDraw(pid);
-    if(snap!==null){const B=mapBounds(pid);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${B.x0}" x2="${B.x1}" y1="${snap}" y2="${snap}"/>`);}
+    if(snap!==null){const B=boxOf(st.comps.find(c=>c.ids.includes(d.ids[0])).ids,st.P);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${B.x0}" x2="${B.x1}" y1="${snap}" y2="${snap}"/>`);}
     if(snapX!==null){const B=boxOf(st.comps.find(c=>c.ids.includes(d.ids[0])).ids,st.P);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${snapX}" x2="${snapX}" y1="${B.y0}" y2="${B.y1}"/>`);}
   };
   const revert=q=>{for(const [id,o] of q.from) st.P.set(id,o);g.innerHTML=mapDraw(pid);};
