@@ -291,15 +291,24 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .hrow{border-bottom:1px solid var(--line);font-size:12px}
 .hrow.cur{box-shadow:inset 2px 0 0 var(--acc)}
 .hmain{display:flex;align-items:center;gap:8px;min-height:30px;padding-left:8px}
-.hmain time{color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
-.hmain .src{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hmain time{color:var(--fg);white-space:nowrap}
+time.sd{font-weight:700;font-variant-numeric:tabular-nums}
+.tl{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0}
+.pp button.tl,#mapside button.tl{border:0;border-radius:0;background:none;padding:0;cursor:pointer}
+.pp button.tl:hover{color:var(--acc)}
+.pp input.tl[type=text]{width:3ch;padding:0;border:0;border-radius:0;background:none;color:var(--fg);outline:0;box-shadow:0 1px 0 var(--acc)}
+.xwrap{position:relative;display:inline-flex}
+.xmenu{display:none;position:absolute;right:0;top:100%;z-index:20;flex-direction:column;min-width:150px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:4px}
+.xwrap:hover .xmenu,.xwrap:focus-within .xmenu{display:flex}
+.pp .xmenu button{border:0;border-radius:3px;background:none;padding:5px 8px;text-align:left;white-space:nowrap}
+.pp .xmenu button:hover{background:var(--unkbg)}
+.yl.flash{background:color-mix(in srgb,var(--acc) 16%,transparent)}
 .hmain b{font-size:14px}
 .hrow.off .hmain>:not(.acts){opacity:.4;text-decoration:line-through}
 .hmain .acts{margin-left:auto;display:flex;align-items:center;gap:2px}
 .hrow .tick{width:22px;height:22px;padding:0;margin:0}
 .hmore{display:none;padding:0 0 8px 8px;color:var(--mut)}
 .hrow.open .hmore{display:block}
-.hmore button{margin-top:6px;font-size:12px;padding:2px 8px}
 .pp .vsnow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-weight:600;padding:4px 0}
 .vsnow span:last-child{text-align:right}
 .vsnow b{font-size:18px;color:var(--acc)}
@@ -617,7 +626,7 @@ function ytLists(pid){
     const lv=listOrder(evs), n=lv.length, off=all||listOff(pid,v), open=NLX.has(pid+':'+v);
     const li=(x,i)=>`<li class="${i&&i<n-1?'mid':''}${x.id===e.vl?' own':''}"><i>${x.eq?'=':i+1}</i><span>${esc(dname(x.id))}</span></li>`;
     const more=n>2?`<li class="more"><button type="button" data-more="${esc(pid+':'+v)}" title="показать или скрыть весь список (уровней: ${n})">⋯</button></li>`:'';
-    return `<section class="yl${off?' off':''}${open?' open':''}"><header><time>${esc(fmtD(e.d))}</time>
+    return `<section class="yl${off?' off':''}${open?' open':''}" data-v="${esc(v)}"><header><time>${esc(fmtD(e.d))}</time>
       ${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть видео${e.vl!=null?': '+esc(dname(e.vl)):''}">${ic(I_PLAY,12)}</a>`:''}
       <button type="button" class="ibtn end" data-nl="${esc(v)}" ${all?'disabled':''} title="${off?'включить этот список':'отключить этот список'}">${ic(off?I_UNDO:I_X,12)}</button></header>
       <ol>${lv.map((x,i)=>li(x,i)+(i===0?more:'')).join('')}</ol></section>`;}).join('');
@@ -650,6 +659,7 @@ const PRI={ok:100, manual:90, ytOld:40, ytNew:60};
 // Из этого следует: прямое мнение уступает цепочке «сложнее» и ручной цепочке, но сильнее цепочки «равенство + YouTube».
 const isHand=e=>e.s==='m'||!!e.ok;   // ручное или лично подтверждённое галочкой
 function priOf(e,range){
+  if(e.pr!=null) return e.pr;   // приоритет, вписанный вручную
   if(e.ok) return PRI.ok;
   if(e.s==='m') return PRI.manual;
   const t=Date.parse(e.d)||range.min;
@@ -1065,6 +1075,8 @@ const srcT=e=>{
   return FROM[e.from]?`${sdot(e.from)} ${esc(e.from==='other'?'другое: '+(e.fromText||''):FROM[e.from][0])}`:'вручную';
 };
 const nowLocal=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
+const srcName=e=>e.s==='y'?'YouTube':FROM[e.from]?(e.from==='other'?'другое: '+(e.fromText||''):FROM[e.from][0]):'вручную';
+const srcDate=(e,text)=>{const k=e.s==='y'?'ytd':e.from;return `<time class="sd"${FROM[k]?` style="color:${FROM[k][1]}"`:''} title="${esc(srcName(e)+' · '+fmtD(e.d))}">${esc(text)}</time>`;};
 // значки одного линейного стиля
 const ico=d=>`<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
 const ICO={ok:ico('M3 8.5l3.5 3.5L13 4.5'),x:ico('M4 4l8 8M12 4l-8 8'),back:ico('M6 3L3 6l3 3M3 6h6.5a3.5 3.5 0 010 7H7'),
@@ -1210,21 +1222,23 @@ function pairPanel(pid,a,b,nm,pre){
   const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
   const G=(TAB==='pl'||PV)?m.all:m.ok;   // какие мнения действуют; нужно уже в истории ниже
   const sign=e=>e.k==='eq'?'=':e.a===a?'>':'<';
-  const source=e=>e.s==='y'?`${sdot('ytd')}YouTube`:FROM[e.from]?`${sdot(e.from)}${esc(e.from==='other'?e.fromText||'другое':FROM[e.from][0])}`:'вручную';
   const hist=all.map(e=>{
     const cur=g.eff&&g.eff.id===e.id&&!e.off, rejected=cur&&m.all.rejected.has(e.id), idle=cur&&G!==m.all&&!e.ok;
     const state=!cur?'':idle?'не принято: нет галочки':rejected?'не действует: противоречит цепочке':'действует сейчас';
-    const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'',
-      [e.s==='y'&&e.src?esc(e.src):'', 'приоритет '+Math.round(e.pri), state].filter(Boolean).join(' · ')].filter(Boolean);
-    return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}">
-      <div class="hmain"><time title="${esc(fmtD(e.d))}">${e.d?esc(String(e.d).slice(0,10)):'без даты'}</time><span class="src">${source(e)}</span>
+    const list=e.s==='y'&&ytList.has(e.id), off=list&&listOff(pid,vidOf(e)), id=esc(e.id);
+    const meta=[list?`<button type="button" class="tl" data-pp="golist" data-id="${id}" title="перейти в список">список</button>`:e.s==='y'&&e.src?esc(e.src):'',
+      `приоритет <button type="button" class="tl" data-pp="pri" data-id="${id}" data-v="${Math.round(e.pri)}" title="изменить; пустое поле вернёт автоматический">${Math.round(e.pri)}</button>`, state].filter(Boolean).join(' · ');
+    const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'', meta].filter(Boolean);
+    return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${HOPEN.has(e.id)?' open':''}" data-h="${id}">
+      <div class="hmain">${srcDate(e,e.d?String(e.d).slice(0,10):'без даты')}
         <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
         <span class="acts">${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
-        <button type="button" class="ib tick" data-pp="ok" data-id="${esc(e.id)}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
-        <button type="button" class="ibtn" data-pp="off" data-id="${esc(e.id)}" title="${e.off?'вернуть мнение':'отозвать мнение'}">${ic(e.off?I_UNDO:I_X,12)}</button>
-        <button type="button" class="ibtn" data-pp="more" title="подробности">⋯</button></span></div>
-      <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}
-        ${e.s==='y'&&ytList.has(e.id)?`<button type="button" data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</div></div>`;}).join('')
+        <button type="button" class="ib tick" data-pp="ok" data-id="${id}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
+        <span class="xwrap"><button type="button" class="ibtn" data-pp="off" data-id="${id}" aria-label="${e.off?'вернуть мнение':'отозвать мнение'}"${list?'':` title="${e.off?'вернуть мнение':'отозвать мнение'}"`}>${ic(e.off?I_UNDO:I_X,12)}</button>${list?`<span class="xmenu">
+          <button type="button" data-pp="off" data-id="${id}">${e.off?'вернуть мнение':'отозвать мнение'}</button>
+          <button type="button" data-pp="nolist" data-id="${id}">${off?'включить список':'отключить список'}</button></span>`:''}</span>
+        <button type="button" class="ibtn" data-pp="more" data-id="${id}" title="подробности">⋯</button></span></div>
+      <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}</div></div>`;}).join('')
     ||'<div class="empty">прямых мнений нет</div>';
   const r=relCore(G,b,a), now=r==='eq'?'=':r==='up'?'>':r==='down'?'<':'?';
   const warn=g&&g.bad?'противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'мнения расходятся':'';
@@ -1236,13 +1250,45 @@ function pairPanel(pid,a,b,nm,pre){
       <div class="cmp">${opFields([nm(a),nm(b)],pre)}
         <button type="button" data-pp="save" disabled>Сохранить мнение</button></div></details></div>`;
 }
+const HOPEN=new Set();   // у каких мнений в истории открыты подробности
+// цифра приоритета превращается в поле ввода прямо в строке
+function editPri(pid,b){
+  const id=b.dataset.id, inp=document.createElement('input');
+  inp.type='text'; inp.inputMode='numeric'; inp.maxLength=3; inp.className='tl'; inp.value=b.dataset.v; inp.setAttribute('aria-label','приоритет');
+  b.replaceWith(inp); inp.focus(); inp.select();
+  let done=false;
+  const finish=save=>{
+    if(done) return; done=true;
+    const t=inp.value.trim(), n=Math.max(0,Math.min(100,Math.round(Number(t)))), ev=findEv(pid,id);
+    inp.replaceWith(b);
+    if(!save||!ev||t===b.dataset.v||(t&&!Number.isFinite(n))) return;
+    const e=dbCopy(ev); if(t) e.pr=n; else delete e.pr;
+    putEv(e);
+  };
+  inp.onblur=()=>finish(true);
+  inp.onkeydown=e=>{if(e.key==='Enter') finish(true); else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finish(false);}};
+}
+// из истории мнения - к его списку в настройках игрока
+let JUMPLIST=null;
+function goList(pid,v){
+  FOLD.lists=false; NLX.add(pid+':'+v); JUMPLIST={pid,v};
+  if(TAB!=='pl') goPlayer(pid);
+  MAPSEL={kind:'player'};
+  if(TAB==='pl'&&+PLSEL===pid&&$('#mapside')) showSel(pid);
+}
+function showList(pid){
+  if(!JUMPLIST||JUMPLIST.pid!==pid) return;
+  const el=$(`#mapside .yl[data-v="${CSS.escape(JUMPLIST.v)}"]`); if(!el) return;
+  JUMPLIST=null; el.scrollIntoView({block:'center'}); el.classList.add('flash');
+}
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
 function ppClick(e,done){
   const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
   const own=root.classList.contains('newop'), pid=+root.dataset.p, act=b.dataset.pp;
   const a=+(own?root.querySelector('.na').value:root.dataset.a), c=+(own?root.querySelector('.nb').value:root.dataset.b);
   if(act==='now') formNow(b);
-  else if(act==='more') b.closest('.hrow').classList.toggle('open');
+  else if(act==='more'){const open=b.closest('.hrow').classList.toggle('open'); open?HOPEN.add(b.dataset.id):HOPEN.delete(b.dataset.id);}
+  else if(act==='pri') editPri(pid,b);
   else if(act==='save'){
     if(!checkForm(root)) return true;
     const o=readForm(root);
@@ -1251,7 +1297,8 @@ function ppClick(e,done){
     addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
-    if(act==='nolist') setListOff(pid,vidOf(ev),true);
+    if(act==='nolist') setListOff(pid,vidOf(ev),!listOff(pid,vidOf(ev)));
+    else if(act==='golist') goList(pid,vidOf(ev));
     else if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
   }
   return true;
@@ -1728,7 +1775,7 @@ function opRow(g){
   const e=g.eff;
   return `<div class="oprow">
       <button class="ib tick" data-nd="ok" data-a="${g.a}" data-b="${g.b}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
-      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br><span class="mut">${srcT(e)} · ${esc(fmtD(e.d))}${g.changed||g.bad?' · ⚠':''}</span></div></div>`;
+      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br>${srcDate(e,fmtD(e.d))}<span class="mut">${g.changed||g.bad?' · ⚠':''}</span></div></div>`;
 }
 const profiles=info=>{
   const link=(url,label,title)=>`<a class="plink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${label}</a>`;
@@ -1806,7 +1853,7 @@ function showSel(pid){
   const side=$('#mapside'), svg=$('#mapsvg'); if(!side||!svg) return renderPlayers();
   side.innerHTML=mapSide(pid); side.scrollTop=0;
   $('#pl-cfg')?.classList.toggle('act',MAPSEL?.kind==='player');
-  mountNew(pid);
+  mountNew(pid); showList(pid);
   const found=svg.querySelector('.mn.found')?.dataset.id;
   $('#mapg').innerHTML=mapDraw(pid);   // перерисовываем: так появятся и скрытые стрелки выбранной пары
   if(found) svg.querySelector(`.mn[data-id="${found}"]`)?.classList.add('found');
@@ -2062,6 +2109,7 @@ async function renderPlayers(){
     $('#pllist').scrollTop=listScroll;
     if(pid!=null) mountNew(pid);
     if($('#mapside')) $('#mapside').scrollTop=sideY;
+    if(pid!=null) showList(pid);
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
     $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim()){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
