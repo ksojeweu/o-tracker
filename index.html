@@ -1900,7 +1900,26 @@ function mapDraw(pid){
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
     nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}"${n.pos<1e9?` style="--c:${heat(n.pos)}"`:''} transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
-  return ed+nd;
+  return ed+nd+(MAPSEL&&MAPSEL.kind==='node'?litStyle(pid,MAPSEL.id,P,pairs):'');
+}
+// выбран уровень: горят все, кто по цепочке сложнее или легче него, чем дальше тем бледнее; остальное гаснет.
+// Прямые соседи (в том числе по циклу) горят всегда. Стиль рисуется вместе с картой, поэтому переживает перерисовки.
+function litStyle(pid,id,P,pairs){
+  const down=chainDist(model(pid).all,id,false), up=chainDist(model(pid).all,id,true), lit=new Map();
+  for(const m of [up,down]) for(const [x,n] of m) if(P.has(x)) lit.set(x,Math.min(n,lit.get(x)??n));
+  const near=pairs.filter(g=>g.a===id||g.b===id);
+  for(const g of near) lit.set(g.a===id?g.b:g.a,1);
+  lit.set(id,0);
+  if(lit.size<2) return '';   // связей нет - ничего не гасим
+  const fade=n=>n<=1?1:Math.max(.4,1-(n-1)*.2);
+  let css='.map .mn{opacity:.18}.map .me:not(.ghost){opacity:.12}';
+  for(const [x,n] of lit) css+=`.map .mn[data-id="${x}"]{opacity:${fade(n)}}`;
+  for(const g of pairs){
+    const {a,b}=g.eff, direct=a===id||b===id;
+    if(direct||!g.bad&&[down,up].some(m=>m.has(a)&&m.has(b)))
+      css+=`.map .me:not(.ghost)[data-a="${a}"][data-b="${b}"]{opacity:${direct?1:fade(Math.max(lit.get(a)??9,lit.get(b)??9))}}`;
+  }
+  return `<style>${css}</style>`;
 }
 // точки для связей: смещение от середины блока. Верх с низом - «сложнее», левая с правой - «равны»
 const PORTS={t:[0,-MH/2],b:[0,MH/2],l:[-MW/2,0],r:[MW/2,0]}, OPP={t:'b',b:'t',l:'r',r:'l'};
@@ -2113,25 +2132,6 @@ function bindMap(pid,player){
     zoom(Math.exp(-dy*(e.ctrlKey||e.metaKey?0.003:0.0015)),e.clientX-r.left,e.clientY-r.top);   // колесо и щипок на тачпаде - масштаб вокруг курсора
   },{passive:false});
   let d=null, lastPress={key:'',t:0};
-  // наведение на уровень: горят все, кто по цепочке сложнее или легче него, чем дальше тем бледнее; остальное гаснет
-  const hover=id=>{
-    g.querySelectorAll('.mn,.me').forEach(x=>x.style.opacity='');
-    if(id==null) return;
-    const down=chainDist(model(pid).all,id,false), up=chainDist(model(pid).all,id,true);
-    const dist=x=>down.get(x)??up.get(x);
-    if(![...down.keys(),...up.keys()].some(x=>x!==id&&st.P.has(x))) return;   // связей нет - ничего не гасим
-    const fade=n=>n<=1?1:Math.max(.4,1-(n-1)*.2);
-    g.querySelectorAll('.mn').forEach(x=>{const n=dist(+x.dataset.id); x.style.opacity=n==null?.18:fade(n);});
-    g.querySelectorAll('.me').forEach(x=>{
-      const a=+x.dataset.a, b=+x.dataset.b;
-      if(x.classList.contains('ghost')){if(!(MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id)) x.style.opacity=.1; return;}
-      const same=!x.classList.contains('bad')&&[down,up].some(m=>m.has(a)&&m.has(b));
-      x.style.opacity=same?fade(Math.max(dist(a),dist(b))):.12;
-    });
-  };
-  svg.addEventListener('pointerover',e=>{if(d) return; const n=e.target.closest('.mn'); hover(n?+n.dataset.id:null);});
-  svg.addEventListener('pointerleave',()=>hover(null));
-  svg.addEventListener('pointerdown',()=>hover(null));
   const toMap=e=>{const r=svg.getBoundingClientRect();return {x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k};};
   const nodeAt=(p,skip)=>{for(const [id,n] of st.P) if(id!==skip&&Math.abs(p.x-n.x)<=MW/2+12&&Math.abs(p.y-n.y)<=MH/2+12) return id; return null;};
   const endLink=()=>{svg.classList.remove('linking');g.querySelector('#draft')?.remove();g.querySelector('.port.hot')?.classList.remove('hot');};
