@@ -133,10 +133,9 @@ td.n{text-align:center;white-space:nowrap}
 .sblock.folded .fold svg{transform:rotate(-90deg)}
 .sblock.folded .sbody{display:none}
 .pp.newop{border:0;background:none;margin:0;padding:8px 0 4px}
-.newop .vs{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0}
-.newop .vs .fld{align-self:center}
-.newop select{width:100%;height:28px;padding:0 6px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px}
-.newop .vs-say{text-align:center;margin:4px 0}
+.newop .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0 0 6px}
+.newop .vs .fld{flex:none}
+.newop select{flex:1;width:0;min-width:0;height:28px;padding:0 4px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;text-overflow:ellipsis}
 .newop [data-pp=save]{margin-top:4px}
 .newop:not(.touched) .need{border-color:var(--line)!important;outline:0!important}
 .yl{padding:4px 0 6px;border-bottom:1px solid var(--line)}
@@ -289,11 +288,30 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .dim{opacity:.5}
 .ytb{border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:0 0 10px}
 .ytb h4{margin:0 0 4px;font-size:13px}
-.hrow{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
-.hrow.cur{background:color-mix(in srgb,var(--acc) 14%,transparent);padding-left:6px;padding-right:6px;border-radius:6px}
-.hrow.off{opacity:.45;text-decoration:line-through}
-.hrow .hb{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.hrow .hb button{font-size:12px;padding:2px 8px}
+.hrow{border-bottom:1px solid var(--line);font-size:12px}
+.hrow.cur{box-shadow:inset 2px 0 0 var(--acc)}
+.hmain{display:flex;align-items:center;gap:8px;min-height:30px;padding-left:8px}
+.hmain time{color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hmain .src{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hmain b{font-size:14px}
+.hrow.off .hmain>:not(.acts){opacity:.4;text-decoration:line-through}
+.hmain .acts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.hrow .tick{width:22px;height:22px;padding:0;margin:0}
+.hmore{display:none;padding:0 0 8px 8px;color:var(--mut)}
+.hrow.open .hmore{display:block}
+.hmore button{margin-top:6px;font-size:12px;padding:2px 8px}
+.pp .vsnow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-weight:600;padding:4px 0}
+.vsnow span:last-child{text-align:right}
+.vsnow b{font-size:18px;color:var(--acc)}
+.pwarn{color:var(--warn);font-size:12px}
+.pair .empty{padding:6px 0;font-size:12px;color:var(--mut)}
+.pair summary.shead{cursor:pointer}
+.pair .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 6px}
+.pair .vs-a,.pair .vs-b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pair .vs-a{text-align:left}
+.pair .vs-b{text-align:right}
+.pair .vs .fld{flex:none}
+#mapside .pp.pair{border:0;background:none;padding:0;margin:0;clear:both}
 .hl2{margin:10px 0 4px;font-weight:600;font-size:13px}
 .pp{border:1px solid var(--line);border-radius:4px;padding:8px 12px;margin:6px 0 10px;background:var(--card)}
 .pp .cmp label{display:block;margin:3px 0}
@@ -1043,7 +1061,7 @@ const FROM={ytd:['описание ютуба','#e5484d'],ds:['лс в диск�
 const sdot=k=>`<i class="sdot" style="background:${FROM[k][1]}"></i>`;
 const fmtD=d=>d?String(d).replace('T',' '):'без даты';
 const srcT=e=>{
-  if(e.s==='y') return `${sdot('ytd')} YouTube${e.src?' ('+esc(e.src)+')':''}${e.virtual?', не принято':''}`;
+  if(e.s==='y') return `${sdot('ytd')} YouTube${e.src?' ('+esc(e.src)+')':''}${e.ok?'':', не принято'}`;
   return FROM[e.from]?`${sdot(e.from)} ${esc(e.from==='other'?'другое: '+(e.fromText||''):FROM[e.from][0])}`:'вручную';
 };
 const nowLocal=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
@@ -1063,7 +1081,7 @@ function opFields(names,sel){
         <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
       <span class="vs-b">${esc(names[1])}</span>
       <input type="hidden" class="prel" value="${rel}">
-    </div><div class="vs-say">первый <b>${WORD[rel]}</b></div>`:'';
+    </div>`:'';
   return `${cmp}
     <div class="fline"><span>Дата</span><div class="fld date">
       <button type="button" class="sel datebtn" data-x="cal"><span class="val empty">дд.мм.гггг, чч:мм</span>${ICO.cal}</button>
@@ -1122,7 +1140,7 @@ document.addEventListener('click',e=>{
   }else if(act==='rel'){
     f.closest('.vs').querySelector('.prel').value=v;
     f.querySelector('.vs-sign').textContent=SIGN[v];
-    root.querySelector('.vs-say b').textContent=WORD[v];
+    const say=root.querySelector('.vs-say b'); if(say) say.textContent=WORD[v];
     closePops(); checkForm(root);
   }else if(act==='from'){
     f.querySelector('.pf-from').value=v;
@@ -1191,22 +1209,32 @@ function pairPanel(pid,a,b,nm,pre){
   const m=model(pid), g=m.pairs.get(pkey(a,b)), all=g?g.all:[];
   const ytList=new Set(ytEvs(pid).filter(e=>e.src==='список').map(e=>e.id));
   const G=(TAB==='pl'||PV)?m.all:m.ok;   // какие мнения действуют; нужно уже в истории ниже
-  const hist=all.length?all.map(e=>{const cur=g.eff&&g.eff.id===e.id;return `<div class="hrow${cur?' cur':''}${e.off?' off':''}">
-      <span class="acts"><button class="ib tick" data-pp="ok" data-id="${esc(e.id)}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button><button class="ib" data-pp="off" data-id="${esc(e.id)}" title="${e.off?'вернуть мнение':'отозвать мнение'}">${e.off?ICO.back:ICO.x}</button></span>
-      <b>${esc(fmtD(e.d))}</b> · ${srcT(e)} · ${esc(relLabel(e,nm))} <small class="mut">· приоритет ${Math.round(e.pri)}${cur&&!e.off?(G!==m.all&&!e.ok?' · не принято (нет галочки)':m.all.rejected.has(e.id)?' · не действует: противоречит цепочке':' · действует сейчас'):''}</small>
-      ${e.c?`<div class="q">💬 ${esc(e.c)}</div>`:''}${e.x?`<div class="q">«${esc(e.x)}»</div>`:''}
-      ${e.s==='y'?`<div class="q">найдено под видео: ${e.vl!=null?'прохождение '+esc(dname(e.vl)):'прохождение (какого уровня — неизвестно, обновите yt_opinions)'}</div>`:''}
-      ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">источник ▶</a>`:''}
-      ${e.s==='y'&&ytList.has(e.id)?`<span class="hb"><button data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button></span>`:''}</div>`;}).join('')
-    :'<p class="hint">Прямых мнений об этой паре пока нет.</p>';
-  const r=relCore(G,b,a), chain=r?`<p class="hint">Сейчас по мнениям: <b>${esc(r==='eq'?`${nm(a)} равен ${nm(b)}`:r==='up'?`${nm(a)} сложнее ${nm(b)}`:`${nm(b)} сложнее ${nm(a)}`)}</b></p>`:'<p class="hint">Сейчас по мнениям: <b>неизвестно</b></p>';
-  const warn=(g&&g.bad?'<div class="banner">⚠ Противоречие: мнение об этой паре спорит с другими.</div>':'')
-    +(g&&g.newer?'<div class="banner">Есть новое мнение, не принятое: галочка стоит на более старом.</div>':'')
-    +(g&&g.changed&&!g.bad&&!g.newer?'<div class="banner">⚠ Про эту пару говорили разное (передумал, или ошибка в источнике) — сравните даты и источники.</div>':'');
-  return `<div class="pp" data-p="${pid}" data-a="${a}" data-b="${b}">${warn}<div class="hl2">История мнений</div>${hist}${chain}
-    <div class="hl2">Новое мнение</div>
-    <div class="cmp">${opFields([nm(a),nm(b)],pre)}
-      <button data-pp="save" disabled>Сохранить мнение</button></div></div>`;
+  const sign=e=>e.k==='eq'?'=':e.a===a?'>':'<';
+  const source=e=>e.s==='y'?`${sdot('ytd')}YouTube`:FROM[e.from]?`${sdot(e.from)}${esc(e.from==='other'?e.fromText||'другое':FROM[e.from][0])}`:'вручную';
+  const hist=all.map(e=>{
+    const cur=g.eff&&g.eff.id===e.id&&!e.off, rejected=cur&&m.all.rejected.has(e.id), idle=cur&&G!==m.all&&!e.ok;
+    const state=!cur?'':idle?'не принято: нет галочки':rejected?'не действует: противоречит цепочке':'действует сейчас';
+    const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'',
+      [e.s==='y'&&e.src?esc(e.src):'', 'приоритет '+Math.round(e.pri), state].filter(Boolean).join(' · ')].filter(Boolean);
+    return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}">
+      <div class="hmain"><time title="${esc(fmtD(e.d))}">${e.d?esc(String(e.d).slice(0,10)):'без даты'}</time><span class="src">${source(e)}</span>
+        <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
+        <span class="acts">${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
+        <button type="button" class="ib tick" data-pp="ok" data-id="${esc(e.id)}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
+        <button type="button" class="ibtn" data-pp="off" data-id="${esc(e.id)}" title="${e.off?'вернуть мнение':'отозвать мнение'}">${ic(e.off?I_UNDO:I_X,12)}</button>
+        <button type="button" class="ibtn" data-pp="more" title="подробности">⋯</button></span></div>
+      <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}
+        ${e.s==='y'&&ytList.has(e.id)?`<button type="button" data-pp="nolist" data-id="${esc(e.id)}" title="не учитывать весь список под этим видео">отключить этот список</button>`:''}</div></div>`;}).join('')
+    ||'<div class="empty">прямых мнений нет</div>';
+  const r=relCore(G,b,a), now=r==='eq'?'=':r==='up'?'>':r==='down'?'<':'?';
+  const warn=g&&g.bad?'противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'мнения расходятся':'';
+  return `<div class="pp pair" data-p="${pid}" data-a="${a}" data-b="${b}">
+    <div class="vsnow"><span>${esc(nm(a))}</span><b title="по мнениям сейчас">${now}</b><span>${esc(nm(b))}</span></div>
+    ${warn?`<div class="pwarn">⚠ ${warn}</div>`:''}
+    <div class="shead"><span>История</span><em>${all.length}</em></div>${hist}
+    <details class="pnew"${pre?' open':''}><summary class="shead">Новое мнение</summary>
+      <div class="cmp">${opFields([nm(a),nm(b)],pre)}
+        <button type="button" data-pp="save" disabled>Сохранить мнение</button></div></details></div>`;
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
 function ppClick(e,done){
@@ -1214,6 +1242,7 @@ function ppClick(e,done){
   const own=root.classList.contains('newop'), pid=+root.dataset.p, act=b.dataset.pp;
   const a=+(own?root.querySelector('.na').value:root.dataset.a), c=+(own?root.querySelector('.nb').value:root.dataset.b);
   if(act==='now') formNow(b);
+  else if(act==='more') b.closest('.hrow').classList.toggle('open');
   else if(act==='save'){
     if(!checkForm(root)) return true;
     const o=readForm(root);
@@ -1618,7 +1647,7 @@ function mapVports(list,P){
 }
 function edgeSvg(e,g,P,vo){
   vo=vo||{u:0,d:0};
-  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.virtual?'yt':'un')];
+  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un')];
   if(g.bad) cls.push('bad');
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
@@ -1631,7 +1660,7 @@ function edgeSvg(e,g,P,vo){
     else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x+vo.u,xd=D.x+vo.d;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
   const lab=[e.k==='eq'?'=':'',e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
-  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.virtual?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
+  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
 // Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
@@ -1732,13 +1761,12 @@ function toggleFold(b){
 let NEWOP=null;
 function newOpForm(pid){
   const opts=mapNodes(pid).sort((a,b)=>a.pos-b.pos).map(n=>`<option value="${n.id}">${esc(catName(n.id))}</option>`).join('');
-  const level=(cls,label)=>`<select class="${cls}" aria-label="${label}"><option value="">${label}</option>${opts}</select>`;
+  const level=(cls,label)=>`<select class="${cls}" aria-label="${label}"><option value=""></option>${opts}</select>`;
   return `<div class="pp newop" data-p="${pid}">
     <div class="vs">${level('na','первый уровень')}
       <div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
         <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
       <input type="hidden" class="prel" value="ab">${level('nb','второй уровень')}</div>
-    <div class="vs-say">первый <b>${WORD.ab}</b></div>
     ${opFields()}
     <button type="button" data-pp="save" disabled>Сохранить мнение</button></div>`;
 }
@@ -1771,7 +1799,7 @@ function mapSide(pid){
   if(MAPSEL.kind==='player') return playerPanel(pid);
   if(MAPSEL.kind==='node') return x+nodePanel(pid,MAPSEL.id);
   const back=MAPSEL.back?'<button type="button" data-nd="back">← к игроку</button>':'';
-  return x+back+`<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
+  return x+back+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
 // выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
 function showSel(pid){
@@ -1996,7 +2024,7 @@ async function renderPlayers(){
     const yt=await ensureYt();
     // кто есть в списке: у кого есть мнения (свои или из YouTube) или заметка
     const all=new Map(), add=pid=>{if(!all.has(pid))all.set(pid,{pid,man:0,yt:0,note:false});return all.get(pid);};
-    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q'&&e.k!=='nl') add(String(e.p)).man++;
+    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q'&&e.k!=='nl'&&!(e.s==='y'&&!e.ok)) add(String(e.p)).man++;
     for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
     for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
