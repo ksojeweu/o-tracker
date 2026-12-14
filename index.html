@@ -1429,8 +1429,12 @@ function mapLayout(pid,nodes,pairs){
   for(const u of units){const r=root(u);if(!by.has(r))by.set(r,{units:[],ids:[],pos:Infinity});const c=by.get(r);c.units.push(u);c.ids.push(...u.ids);c.pos=Math.min(c.pos,u.pos);}
   const comps=[...by.values()].sort((a,b)=>a.pos-b.pos), S=loadPos(pid), P=new Map(), boxes=[], fresh=[];
   const put=(id,x,y)=>P.set(id,{x,y,row:y});
+  for(const c of comps) c.sig=Math.min(...c.ids)+'.'+c.ids.length;
+  {   // блоки соединились, разошлись или уровень пропал: старая расстановка уже не подходит, раскладываем всё заново (как «Разложить заново»)
+    const have=new Set(units.flatMap(u=>u.ids));
+    if(comps.some(c=>c.ids.some(id=>S.n[id]&&S.k[id]!==c.sig))||Object.keys(S.n).some(id=>!have.has(+id))){S.n={};S.k={};}
+  }
   for(const c of comps){
-    c.sig=Math.min(...c.ids)+'.'+c.ids.length;
     if(!c.ids.every(id=>S.n[id])||new Set(c.ids.map(id=>S.k[id])).size>1){fresh.push(c);continue;}
     let moved=false;
     for(const u of c.units){   // сверху вниз: если мнения изменились, опускаем нарушителей
@@ -1606,14 +1610,20 @@ function bindMap(pid,player){
     g.setAttribute('transform',`translate(${V.tx} ${V.ty}) scale(${V.k})`);
   };
   apply();
+  // правая панель лежит поверх карты: видимая часть - без неё. Когда размер видимой части меняется (панель открыли, потянули
+  // границу, поменяли ширину списка игроков), держим в центре то же место карты
+  const sideW=()=>{const m=$('#mapside');return m&&m.offsetWidth?m.offsetWidth:0;};
+  const visW=()=>Math.max(100,(svg.clientWidth||900)-sideW());
+  let lastVis=visW();
+  const recenter=()=>{const w=visW(); if(Math.abs(w-lastVis)<1) return; V.tx+=(w-lastVis)/2; lastVis=w; apply();};
+  if(window.ResizeObserver){const ro=new ResizeObserver(recenter); ro.observe(svg); const m=$('#mapside'); if(m) ro.observe(m);}
   const zoom=(f,px,py)=>{const k2=V.k*f;V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
   svg.addEventListener('wheel',e=>{
-    const u=e.deltaMode===1?33:e.deltaMode===2?400:1, dx=e.deltaX*u, dy=e.deltaY*u;
-    if(e.ctrlKey||e.metaKey){e.preventDefault();const r=svg.getBoundingClientRect();zoom(Math.exp(-dy*0.003),e.clientX-r.left,e.clientY-r.top);return;}   // Ctrl+колесо, щипок на тачпаде
-    const tx0=V.tx,ty0=V.ty;
-    if(e.shiftKey) V.tx-=dy||dx; else {V.tx-=dx; V.ty-=dy;}
-    apply();
-    if(V.tx!==tx0||V.ty!==ty0) e.preventDefault();   // дошли до края карты - дальше крутится страница
+    e.preventDefault();
+    const u=e.deltaMode===1?33:e.deltaMode===2?400:1, dy=(e.deltaY||e.deltaX)*u;
+    if(e.shiftKey){V.tx-=dy;apply();return;}   // Shift+колесо - вбок
+    const r=svg.getBoundingClientRect();
+    zoom(Math.exp(-dy*(e.ctrlKey||e.metaKey?0.003:0.0015)),e.clientX-r.left,e.clientY-r.top);   // колесо и щипок на тачпаде - масштаб вокруг курсора
   },{passive:false});
   let d=null, lastPress={key:'',t:0};
   const toMap=e=>{const r=svg.getBoundingClientRect();return {x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k};};
@@ -1729,10 +1739,10 @@ function bindMap(pid,player){
   const stop=()=>{svg.classList.remove('moving'); if(!d||d.t==='pan'){d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
   svg.addEventListener('pointercancel',stop);
   svg.cancelLink=stop;   // Esc во время протягивания или перемещения
-  svg.goTo=q=>{V.k=Math.max(V.k,.9);V.tx=(svg.clientWidth||900)/2-q.x*V.k;V.ty=(svg.clientHeight||560)/2-q.y*V.k;apply();};
-  const cx=()=>[(svg.clientWidth||900)/2,(svg.clientHeight||560)/2];
+  svg.goTo=q=>{V.k=Math.max(V.k,.9);V.tx=visW()/2-q.x*V.k;V.ty=(svg.clientHeight||560)/2-q.y*V.k;apply();};
+  const cx=()=>[visW()/2,(svg.clientHeight||560)/2];
   $('#mz-in').onclick=()=>zoom(1.25,...cx()); $('#mz-out').onclick=()=>zoom(0.8,...cx());
-  $('#mz-fit').onclick=()=>{Object.assign(V,fitView(pid,svg.clientWidth||900,svg.clientHeight||560));apply();};
+  $('#mz-fit').onclick=()=>{Object.assign(V,fitView(pid,visW(),svg.clientHeight||560));apply();};
 }
 // ширины на «Игроках»: список игроков и панель справа; запоминаются в браузере
 const SPLIT={list:{css:'--plw',key:'pcPlW',min:180},side:{css:'--psw',key:'pcSideW',min:280}};
