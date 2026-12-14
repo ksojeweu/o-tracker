@@ -1534,7 +1534,7 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=`9:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`10:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='', FINDOPEN=false;
 let MSEL={pid:0,ids:new Set()};   // уровни, выделенные рамкой внутри одного блока (их можно двигать вместе)
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
@@ -1546,12 +1546,12 @@ function loadPos(pid){
 }
 function savePos(pid){
   const st=MAPST[pid], S={n:{},k:{},v:LAYV};
-  for(const c of st.comps) for(const id of c.ids){const q=st.P.get(id);S.n[id]=[Math.round(q.x),Math.round(q.y)];S.k[id]=c.sig;}
+  for(const c of st.comps) for(const id of c.ids){const q=st.P.get(id);S.n[id]=[q.x,q.y,q.l,q.r].map(Math.round);S.k[id]=c.sig;}
   MAPPOS[pid]=S; try{localStorage.setItem('pcMap:'+pid,JSON.stringify(S));}catch(e){}
 }
 function boxOf(ids,P){   // рамка вокруг уровней
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  for(const id of ids){const q=P.get(id);x0=Math.min(x0,q.x-MW/2);x1=Math.max(x1,q.x+MW/2);y0=Math.min(y0,q.y-MH/2);y1=Math.max(y1,q.y+MH/2);}
+  for(const id of ids){const q=P.get(id);x0=Math.min(x0,q.x-MW/2,q.l!=null?q.l+PAD:q.x);x1=Math.max(x1,q.x+MW/2,q.r!=null?q.r-PAD:q.x);y0=Math.min(y0,q.y-MH/2);y1=Math.max(y1,q.y+MH/2);}
   x0-=PAD;x1+=PAD;y0-=PAD;y1+=PAD;
   // рамка всегда занимает целые клетки сетки, поэтому при любой высоте этажей блоки складываются без щелей
   const W=Math.ceil((x1-x0+GL-1)/PX)*PX-GL, H=Math.ceil((y1-y0+GL-1)/STEP)*STEP-GL, ex=(W-(x1-x0))/2;
@@ -1600,7 +1600,7 @@ function compact(pid,first){
   const cs=[...cu].sort((a,b)=>a-b), rs=[...ru].sort((a,b)=>a-b);
   for(const o of L){
     const dx=x0g+cs.indexOf(o.col)*PX-o.b.x0, dy=y0g+rs.indexOf(o.row)*STEP-o.b.y0;
-    for(const id of o.c.ids){const q=st.P.get(id); st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});}
+    for(const id of o.c.ids){const q=st.P.get(id); st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy,l:q.l+dx,r:q.r+dx});}
   }
 }
 // раскладка одного связного куска: этажи по цепочке мнений, середина в x=0.
@@ -1651,7 +1651,12 @@ function mapLayout(pid,nodes,pairs){
     }
     if(moved&&c.ids.some((a,i)=>c.ids.slice(i+1).some(b=>Math.abs(P.get(a).x-P.get(b).x)<MW&&Math.abs(P.get(a).y-P.get(b).y)<MH))){repack=true;break;}
   }
-  if(!repack) return {units,comps,P};
+  // ширина блока (l - левый край, r - правый) закрепляется: внутри неё уровни двигаются, но шире блок не станет
+  const lockWidth=()=>{for(const c of comps){const b=boxOf(c.ids,P); for(const id of c.ids) Object.assign(P.get(id),{l:b.x0,r:b.x1});}};
+  if(!repack){
+    for(const [id,q] of P) if(S.n[id][2]!=null) Object.assign(q,{l:S.n[id][2],r:S.n[id][3]});
+    lockWidth(); return {units,comps,P};
+  }
   // Раскладываем всё заново. Блоки идут от сложных к простым (comps уже так отсортированы):
   // самый сложный встаёт сверху по центру, следующие - вокруг него и ниже
   P.clear();
@@ -1666,6 +1671,7 @@ function mapLayout(pid,nodes,pairs){
   const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g+1)/PX);c<=Math.floor((r.x1-1-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
   const set=(o,x,y)=>{for(const [id,q] of o.L) put(id,q.x+x-o.b.x0,q.y+y-o.b.y0); occAdd(boxOf(o.c.ids,P));};
   for(const o of lay){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
+  lockWidth();
   return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
@@ -1685,6 +1691,28 @@ function mapVports(list,P){
   }
   return out;
 }
+// Линия сверху вниз не должна идти сквозь чужой уровень: тогда она выглядит как две отдельные связи.
+// Если прямая кривая кого-то задевает, ведём её по свободному проходу сбоку. null - обходить нечего.
+function detour(a,b,x1,y1,x2,y2,P){
+  const near=[...P].filter(([id,n])=>id!==a&&id!==b&&n.y+MH/2>y1+1&&n.y-MH/2<y2-1).map(([,n])=>n);
+  if(!near.length) return null;
+  const mid=(y1+y2)/2;
+  const bez=(t,p0,p1,p2,p3)=>(1-t)**3*p0+3*(1-t)**2*t*p1+3*(1-t)*t*t*p2+t**3*p3;   // точка на кривой Безье
+  let hit=false;
+  for(let i=1;i<60&&!hit;i++){
+    const x=bez(i/60,x1,x1,x2,x2), y=bez(i/60,y1,mid,mid,y2);
+    hit=near.some(n=>Math.abs(x-n.x)<MW/2+2&&Math.abs(y-n.y)<MH/2-1);
+  }
+  if(!hit) return null;
+  let cx=null;   // проход: у левого или правого края какого-нибудь уровня, ближе всего к обоим концам
+  for(const n of near) for(const c of [n.x-MW/2-10,n.x+MW/2+10]){
+    if(near.some(m=>Math.abs(m.x-c)<MW/2+6)) continue;
+    if(cx===null||Math.abs(c-x1)+Math.abs(c-x2)<Math.abs(cx-x1)+Math.abs(cx-x2)) cx=c;
+  }
+  if(cx===null) return null;
+  const h=Math.min(28,(y2-y1)/2);
+  return {d:`M${x1} ${y1} C${x1} ${y1+h*.7} ${cx} ${y1+h*.3} ${cx} ${y1+h} L${cx} ${y2-h} C${cx} ${y2-h*.3} ${x2} ${y2-h*.7} ${x2} ${y2}`,mx:cx,my:mid};
+}
 function edgeSvg(e,g,P,vo){
   vo=vo||{u:0,d:0};
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un'),e.s==='y'?'auto':'hand'];   // цвет - подтверждено или нет, вид линии - источник: сплошная ручное, пунктир авто
@@ -1692,7 +1720,8 @@ function edgeSvg(e,g,P,vo){
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
   if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
-    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x+vo.u,xb=B.x+vo.d;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;}
+    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x+vo.u,xb=B.x+vo.d;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;
+      const w=detour(e.a,e.b,xa,y1,xb,y2,P); if(w) ({d,mx,my}=w);}
     else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
     else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
   }else{
@@ -1989,64 +2018,48 @@ function bindMap(pid,player){
     if(!line){line=document.createElementNS('http://www.w3.org/2000/svg','line');line.id='draft';g.appendChild(line);}
     Object.entries({x1:A.x+ax,y1:A.y+ay,x2:end.x,y2:end.y}).forEach(([k,v])=>line.setAttribute(k,v));
   });
-  // Уровень не наезжает на соседние уровни своего блока. Чужие блоки не мешают: после отпускания они подвинутся сами.
-  // Возвращает поправленный сдвиг (dx,dy).
-  const fit=(dx,dy)=>{
-    const mates=st.comps.find(c=>c.ids.includes(d.ids[0])).ids.filter(i=>!d.from.has(i));
-    let x=dx;
-    for(let it=0;it<12;it++){
-      let fix=null;
-      for(const id of d.ids){
-        const q=d.from.get(id), a={x:q.x+x,y:q.y+dy};
-        for(const m of mates){const b=st.P.get(m); if(Math.abs(a.x-b.x)<MW+10&&Math.abs(a.y-b.y)<MH+10){const r=b.x+MW+10-a.x,l=b.x-MW-10-a.x;fix=Math.abs(r)<Math.abs(l)?r:l;break;}}
-        if(fix!==null) break;
-      }
-      if(fix===null) return d.last=[x,dy];
-      x+=fix;
-    }
-    return d.last||[0,0];
-  };
-  // двигаем кусок равных (с ограничениями по высоте) или весь блок за рамку (без ограничений)
+  // Всё двигается по невидимой сетке. Внутри блока шаг - полколонки по ширине и пол-этажа по высоте, весь блок - целыми клетками.
+  const GX=PX/2, GY=STEP/2;
   const moveTo=e=>{
-    let dx=(e.clientX-d.sx)/V.k, dy=(e.clientY-d.sy)/V.k, snap=null;
+    const rx=(e.clientX-d.sx)/V.k, ry=(e.clientY-d.sy)/V.k;   // насколько сдвинули мышку (в координатах карты)
     if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<5) return;
     d.moved=true; LASTEDIT=Date.now();
-    if(d.u){
-      const y0=d.from.get(d.ids[0]).y, at=v=>st.P.get(v.ids[0]).y;
-      const lo=Math.max(-1e9,...d.u.preds.map(v=>at(v)+MINDY)), hi=Math.min(1e9,...d.u.succs.map(v=>at(v)-MINDY));
-      let y=Math.max(lo,Math.min(hi,y0+dy));
-      // куда прилипать по высоте: на уровень других, посередине между этажами своего блока, ровно этаж от соседнего этажа
-      const comp=st.comps.find(c=>c.ids.includes(d.ids[0]));
-      const floors=[...new Set(comp.ids.filter(i=>!d.from.has(i)).map(i=>st.P.get(i).y))];
-      const step=comp.sig.includes(':')?LEVH:STEP;
-      const ty=[...st.units.filter(v=>v!==d.u).map(at), ...floors.flatMap((a,i)=>[a-step,a+step,...floors.slice(i+1).map(b=>(a+b)/2)])];
-      for(const t of ty) if(Math.abs(t-y)<=SNAP/V.k&&t>=lo&&t<=hi&&(snap===null||Math.abs(t-y)<Math.abs(snap-y))) snap=t;
-      dy=(snap??y)-y0;
-    }
-    if(!d.u){   // несколько кусков сразу: порядок «сложнее» с теми, кто остался на месте, не нарушаем, и на соседей не наезжаем
-      const sel=new Set(d.us); let lo=-1e9,hi=1e9;
-      for(const u of d.us){
+    const comp=st.comps.find(c=>c.ids.includes(d.ids[0]));
+    let dx=0, dy=0;
+    if(d.ids.length===comp.ids.length){   // тянут весь блок
+      dx=Math.round(rx/PX)*PX; dy=Math.round(ry/STEP)*STEP;
+    }else{
+      d.frame??=boxOf(comp.ids,st.P);   // рамка в начале перетаскивания: за неё по бокам выйти нельзя
+      const F=d.frame, from=[...d.from.values()], first=from[0];
+      const xs=from.map(q=>q.x), xlo=F.x0+PAD+MW/2-Math.min(...xs), xhi=F.x1-PAD-MW/2-Math.max(...xs);
+      // порядок «сложнее» с теми, кто остаётся на месте, не нарушаем
+      const us=d.u?[d.u]:d.us, sel=new Set(us); let ylo=-1e9, yhi=1e9;
+      for(const u of us){
         const y0=d.from.get(u.ids[0]).y;
-        for(const v of u.preds) if(!sel.has(v)) lo=Math.max(lo,st.P.get(v.ids[0]).y+MINDY-y0);
-        for(const v of u.succs) if(!sel.has(v)) hi=Math.min(hi,st.P.get(v.ids[0]).y-MINDY-y0);
+        for(const v of u.preds) if(!sel.has(v)) ylo=Math.max(ylo,st.P.get(v.ids[0]).y+MINDY-y0);
+        for(const v of u.succs) if(!sel.has(v)) yhi=Math.min(yhi,st.P.get(v.ids[0]).y-MINDY-y0);
       }
-      dy=Math.max(lo,Math.min(hi,dy)); [dx,dy]=fit(dx,dy);
+      // узлы сетки, считая от левого верхнего места в рамке
+      const gx0=F.x0+PAD+MW/2-first.x, gy0=F.y0+PAD+MH/2-first.y;
+      const cy=Math.max(ylo,Math.min(yhi,ry)), ky=Math.round((cy-gy0)/GY);
+      const mates=comp.ids.filter(i=>!d.from.has(i)).map(i=>st.P.get(i));
+      let best=null;
+      // перебираем ближайшие к мышке свободные клетки и берём самую близкую
+      for(let i=Math.ceil((xlo-gx0-1)/GX);gx0+i*GX<=xhi+1;i++) for(let j=ky-4;j<=ky+4;j++){
+        const x=gx0+i*GX, y=gy0+j*GY;
+        if(y<ylo-1||y>yhi+1) continue;
+        if(from.some(q=>mates.some(m=>Math.abs(q.x+x-m.x)<MW+10&&Math.abs(q.y+y-m.y)<MH+10))) continue;   // занято
+        const dist=(x-rx)**2+(y-ry)**2;
+        if(!best||dist<best.dist) best={x,y,dist};
+      }
+      if(best) d.last=[best.x,best.y];
+      [dx,dy]=d.last||[0,0];
     }
-    let snapX=null;
-    if(d.u){   // по горизонтали: ровно под/над другим уровнем блока или посередине между двумя из одного этажа
-      const others=st.comps.find(c=>c.ids.includes(d.ids[0])).ids.filter(i=>!d.from.has(i)).map(i=>st.P.get(i));
-      const targets=others.map(q=>q.x);
-      others.forEach((a,i)=>others.slice(i+1).forEach(b=>{if(Math.abs(a.y-b.y)<1) targets.push((a.x+b.x)/2);}));
-      const cx=d.ids.reduce((s,i)=>s+d.from.get(i).x,0)/d.ids.length, thr=SNAP/V.k;
-      for(const t of targets) if(Math.abs(t-cx-dx)<=thr&&(snapX===null||Math.abs(t-cx-dx)<Math.abs(snapX-cx-dx))) snapX=t;
-      if(snapX!==null) dx=snapX-cx;
-      const wanted=dx; [dx,dy]=fit(dx,dy);
-      if(Math.abs(dx-wanted)>.01) snapX=null;   // сосед мешает - направляющую не показываем
+    for(const [id,q] of d.from){
+      const whole=d.ids.length===comp.ids.length;
+      st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy,l:q.l+(whole?dx:0),r:q.r+(whole?dx:0)});
     }
-    for(const [id,q] of d.from) st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});
     g.innerHTML=mapDraw(pid);
-    if(snap!==null){const B=boxOf(st.comps.find(c=>c.ids.includes(d.ids[0])).ids,st.P);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${B.x0}" x2="${B.x1}" y1="${snap}" y2="${snap}"/>`);}
-    if(snapX!==null){const B=boxOf(st.comps.find(c=>c.ids.includes(d.ids[0])).ids,st.P);g.insertAdjacentHTML('afterbegin',`<line class="snap" x1="${snapX}" x2="${snapX}" y1="${B.y0}" y2="${B.y1}"/>`);}
   };
   const revert=q=>{for(const [id,o] of q.from) st.P.set(id,o);g.innerHTML=mapDraw(pid);};
   svg.addEventListener('pointerup',()=>{
