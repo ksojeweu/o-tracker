@@ -1358,7 +1358,7 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=84, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=2;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`3:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='';
 const MAPPOS={};
 function loadPos(pid){
