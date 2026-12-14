@@ -371,6 +371,8 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .ar.bad path{fill:var(--warn)}
 .pwarn.mix{color:color-mix(in srgb,var(--up) 75%,var(--mut))}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
+.map .me.ghost{opacity:.45}
+.map .me.ghost:hover{opacity:1}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
 .map .port{fill:var(--bg);stroke:var(--acc);stroke-width:2;opacity:0;cursor:crosshair}
 .map .mn:hover .port,.map .mn.sel .port{opacity:1}
@@ -731,6 +733,20 @@ function findPath(G,from,to,strict,ok){
     }
   }
   return null;
+}
+// на сколько шагов «сложнее» уровни отстоят от from (up - вверх, к более сложным); равные шагом не считаются
+function chainDist(G,from,up){
+  let adj=G.adj;
+  if(up){adj=new Map(); for(const [n,l] of G.adj) for(const {to,e} of l){if(!adj.has(to)) adj.set(to,[]); adj.get(to).push({to:n,e});}}
+  const dist=new Map([[from,0]]), q=[from];
+  while(q.length){
+    const n=q.shift();
+    for(const {to,e} of adj.get(n)||[]){
+      const w=e.k==='eq'?0:1, v=dist.get(n)+w;
+      if(!dist.has(to)||v<dist.get(to)){dist.set(to,v); w?q.push(to):q.unshift(to);}
+    }
+  }
+  return dist;
 }
 // берём мнения от сильных к слабым; противоречащее уже принятым не участвует в выводах (попадает в rejected)
 function solve(list){
@@ -1809,6 +1825,26 @@ function edgeSvg(e,g,P,lanes={v:[],h:[]}){
   const lab=[e.c?'💬':'',e.ok?'✓':''].join('');
   return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${cls.includes('bad')?'bad':cls.includes('mix')?'mix':e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
+// Проигравшие мнения пары: по одной бледной дуге на каждый другой вариант (> < =), взятый из самого сильного мнения.
+// Дуги расходятся в разные стороны от действующей линии. Отозванные не показываем.
+function ghostSvg(g,P){
+  const seen=new Set([verdictOf(g.eff)]), lose=[];
+  for(const e of g.all.filter(e=>!e.off).sort(cmpEv)) if(!seen.has(verdictOf(e))){seen.add(verdictOf(e)); lose.push(e);}
+  return lose.map((e,i)=>{
+    const A=P.get(e.a), B=P.get(e.b), side=i?-1:1;
+    let x1,y1,x2,y2,cx,cy;
+    if(Math.abs(A.y-B.y)>MH){   // уровни на разной высоте: дуга сбоку
+      const down=B.y>A.y?1:-1;
+      x1=A.x+side*MW*.3; y1=A.y+down*MH/2; x2=B.x+side*MW*.3; y2=B.y-down*MH/2;
+      cx=(x1+x2)/2+side*70; cy=(y1+y2)/2;
+    }else{   // на одной высоте: дуга сверху или снизу
+      x1=A.x; y1=A.y-side*MH/2; x2=B.x; y2=B.y-side*MH/2;
+      cx=(x1+x2)/2; cy=(y1+y2)/2-side*55;
+    }
+    const d=`M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}`;
+    return `<g class="me ghost ${e.k} ${e.s==='y'?'auto':'hand'}" data-a="${e.a}" data-b="${e.b}"><title>${esc(relLabel(e,catName))}</title><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.s==='y'?'yt':'un'})"`:''}/></g>`;
+  }).join('');
+}
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
 // Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
 function mapReduce(vis,P){
@@ -1854,6 +1890,8 @@ function mapDraw(pid){
   const vis=mapReduce(pairs,P), lanes={v:[],h:[]};
   const len=g=>Math.abs(P.get(g.eff.a).y-P.get(g.eff.b).y);   // короткие линии выбирают дорожки первыми
   for(const g of [...vis].sort((x,y)=>len(x)-len(y))) ed+=edgeSvg(g.eff,g,P,lanes);
+  // выбран уровень: рядом с действующими бледно показываем проигравшие мнения о его парах
+  if(MAPSEL&&MAPSEL.kind==='node') for(const g of pairs) if(g.a===MAPSEL.id||g.b===MAPSEL.id) ed+=ghostSvg(g,P);
   // мнение ещё не сохранено: рисуем его будущую линию
   if(MAPSEL&&MAPSEL.kind==='draft'&&!vis.some(g=>pkey(g.a,g.b)===pkey(MAPSEL.a,MAPSEL.b)))
     ed+=edgeSvg({a:MAPSEL.a,b:MAPSEL.b,k:MAPSEL.eq?'eq':'gt'},{},P).replace('class="me ','class="me sel ');
@@ -2075,6 +2113,25 @@ function bindMap(pid,player){
     zoom(Math.exp(-dy*(e.ctrlKey||e.metaKey?0.003:0.0015)),e.clientX-r.left,e.clientY-r.top);   // колесо и щипок на тачпаде - масштаб вокруг курсора
   },{passive:false});
   let d=null, lastPress={key:'',t:0};
+  // наведение на уровень: горят все, кто по цепочке сложнее или легче него, чем дальше тем бледнее; остальное гаснет
+  const hover=id=>{
+    g.querySelectorAll('.mn,.me').forEach(x=>x.style.opacity='');
+    if(id==null) return;
+    const down=chainDist(model(pid).all,id,false), up=chainDist(model(pid).all,id,true);
+    const dist=x=>down.get(x)??up.get(x);
+    if(![...down.keys(),...up.keys()].some(x=>x!==id&&st.P.has(x))) return;   // связей нет - ничего не гасим
+    const fade=n=>n<=1?1:Math.max(.4,1-(n-1)*.2);
+    g.querySelectorAll('.mn').forEach(x=>{const n=dist(+x.dataset.id); x.style.opacity=n==null?.18:fade(n);});
+    g.querySelectorAll('.me').forEach(x=>{
+      const a=+x.dataset.a, b=+x.dataset.b;
+      if(x.classList.contains('ghost')){if(!(MAPSEL&&MAPSEL.kind==='node'&&MAPSEL.id===id)) x.style.opacity=.1; return;}
+      const same=!x.classList.contains('bad')&&[down,up].some(m=>m.has(a)&&m.has(b));
+      x.style.opacity=same?fade(Math.max(dist(a),dist(b))):.12;
+    });
+  };
+  svg.addEventListener('pointerover',e=>{if(d) return; const n=e.target.closest('.mn'); hover(n?+n.dataset.id:null);});
+  svg.addEventListener('pointerleave',()=>hover(null));
+  svg.addEventListener('pointerdown',()=>hover(null));
   const toMap=e=>{const r=svg.getBoundingClientRect();return {x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k};};
   const nodeAt=(p,skip)=>{for(const [id,n] of st.P) if(id!==skip&&Math.abs(p.x-n.x)<=MW/2+12&&Math.abs(p.y-n.y)<=MH/2+12) return id; return null;};
   const endLink=()=>{svg.classList.remove('linking');g.querySelector('#draft')?.remove();g.querySelector('.port.hot')?.classList.remove('hot');};
