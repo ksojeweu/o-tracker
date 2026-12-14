@@ -292,6 +292,9 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 .hrow.cur{box-shadow:inset 2px 0 0 var(--acc)}
 .hmain{display:flex;align-items:center;gap:8px;min-height:30px;padding-left:8px}
 .hmain time{color:var(--fg);white-space:nowrap}
+.hmain{cursor:pointer}
+.hrow .acts .pr{display:inline-flex;align-items:center;gap:3px;margin-right:4px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hrow .acts .pr svg{flex:none}
 time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .tl{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0}
 .pp button.tl,#mapside button.tl{border:0;border-radius:0;background:none;padding:0;cursor:pointer}
@@ -337,6 +340,9 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .mn.rmv{opacity:.4}
 .map .mn.sel rect{stroke:var(--acc);stroke-width:2.6}
 .map .mn:hover rect{stroke:var(--acc)}
+.map .mn.msel rect{stroke:var(--acc);stroke-width:2.2;stroke-dasharray:6 3}
+.map .marq{fill:color-mix(in srgb,var(--acc) 12%,transparent);stroke:var(--acc);stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+.map.panning{cursor:grabbing}
 .map .me .ln{fill:none;stroke:var(--mut);stroke-width:2.2}
 .map .me .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
@@ -398,7 +404,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 #tab-pl .modes button+button{border-left:0}
 #tab-pl .modes button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 #mz-find{position:absolute;right:0;bottom:calc(100% + 6px);width:240px;height:28px;padding:3px 8px!important;background:var(--card);border:1px solid var(--line);border-radius:4px}
-.map .frame{fill:color-mix(in srgb,var(--fg) 3%,transparent);stroke:var(--line);cursor:move}
+.map .frame{fill:color-mix(in srgb,var(--fg) 3%,transparent);stroke:var(--line);cursor:crosshair}
 .map .mn{cursor:grab}
 .map .mn.found rect{stroke:var(--warn);stroke-width:3}
 .map .frame.sel{stroke:var(--acc);stroke-width:2;fill:color-mix(in srgb,var(--acc) 12%,transparent)}
@@ -600,7 +606,7 @@ const setListOff=(pid,v,on)=>putEv({id:nlId(pid,v),p:pid,k:'nl',a:0,c:v,d:today(
 const bannedList=(pid,e)=>e.src==='список'&&(listOff(pid,'*')||listOff(pid,vidOf(e)));
 let NLOPEN=false;   // раскрыт ли блок «Списки из YouTube»
 const ic=(d,w=14)=>`<svg width="${w}" height="${w}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const I_X='M4 4l8 8M12 4l-8 8', I_UNDO='M6 3L3 6l3 3M3 6h6.5a3.5 3.5 0 010 7H7', I_PLAY='M5 3.5v9l7-4.5z',
+const I_X='M4 4l8 8M12 4l-8 8', I_UNDO='M6 3L3 6l3 3M3 6h6.5a3.5 3.5 0 010 7H7', I_PLAY='M5 3.5v9l7-4.5z', I_PRI='M3 13V9.5M8 13V5.5M13 13V2',
   I_GEAR='M6.8 1.5h2.4l.4 1.9 1.3.7 1.8-.6 1.2 2.1-1.4 1.3v1.5l1.4 1.3-1.2 2.1-1.8-.6-1.3.7-.4 1.9H6.8l-.4-1.9-1.3-.7-1.8.6-1.2-2.1 1.4-1.3V6.900L2.1 5.600l1.2-2.1 1.8.6 1.3-.7zM8 5.900a2.1 2.1 0 100 4.2 2.1 2.1 0 000-4.2z';
 // уровни одного списка от сложного к лёгкому: порядок восстанавливается из пар «сложнее» и «равны»
 function listOrder(evs){
@@ -1227,12 +1233,12 @@ function pairPanel(pid,a,b,nm,pre){
     const state=!cur?'':idle?'не принято: нет галочки':rejected?'не действует: противоречит цепочке':'действует сейчас';
     const list=e.s==='y'&&ytList.has(e.id), off=list&&listOff(pid,vidOf(e)), id=esc(e.id);
     const meta=[list?`<button type="button" class="tl" data-pp="golist" data-id="${id}" title="перейти в список">список</button>`:e.s==='y'&&e.src?esc(e.src):'',
-      `приоритет <button type="button" class="tl" data-pp="pri" data-id="${id}" data-v="${Math.round(e.pri)}" title="изменить; пустое поле вернёт автоматический">${Math.round(e.pri)}</button>`, state].filter(Boolean).join(' · ');
+      state].filter(Boolean).join(' · ');
     const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'', meta].filter(Boolean);
     return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${HOPEN.has(e.id)?' open':''}" data-h="${id}">
       <div class="hmain">${srcDate(e,e.d?String(e.d).slice(0,10):'без даты')}
         <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
-        <span class="acts">${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
+        <span class="acts"><button type="button" class="tl pr" data-pp="pri" data-id="${id}" data-v="${Math.round(e.pri)}" title="приоритет ${Math.round(e.pri)}: нажмите, чтобы изменить; пустое поле вернёт автоматический">${ic(I_PRI,12)}${Math.round(e.pri)}</button>${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
         <button type="button" class="ib tick" data-pp="ok" data-id="${id}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
         <span class="xwrap"><button type="button" class="ibtn" data-pp="off" data-id="${id}" aria-label="${e.off?'вернуть мнение':'отозвать мнение'}"${list?'':` title="${e.off?'вернуть мнение':'отозвать мнение'}"`}>${ic(e.off?I_UNDO:I_X,12)}</button>${list?`<span class="xmenu">
           <button type="button" data-pp="off" data-id="${id}">${e.off?'вернуть мнение':'отозвать мнение'}</button>
@@ -1282,12 +1288,15 @@ function showList(pid){
   JUMPLIST=null; el.scrollIntoView({block:'center'}); el.classList.add('flash');
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
+function toggleHist(row){const open=row.classList.toggle('open'); open?HOPEN.add(row.dataset.h):HOPEN.delete(row.dataset.h);}
 function ppClick(e,done){
+  const hm=e.target.closest('.hmain');   // клик по пустому месту строки истории (не по кнопке и не по ссылке) раскрывает мнение
+  if(hm&&!e.target.closest('button,a,input,.xmenu')){toggleHist(hm.closest('.hrow'));return true;}
   const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
   const own=root.classList.contains('newop'), pid=+root.dataset.p, act=b.dataset.pp;
   const a=+(own?root.querySelector('.na').value:root.dataset.a), c=+(own?root.querySelector('.nb').value:root.dataset.b);
   if(act==='now') formNow(b);
-  else if(act==='more'){const open=b.closest('.hrow').classList.toggle('open'); open?HOPEN.add(b.dataset.id):HOPEN.delete(b.dataset.id);}
+  else if(act==='more') toggleHist(b.closest('.hrow'));
   else if(act==='pri') editPri(pid,b);
   else if(act==='save'){
     if(!checkForm(root)) return true;
@@ -1520,8 +1529,9 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=`6:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`7:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='', FINDOPEN=false;
+let MSEL={pid:0,ids:new Set()};   // уровни, выделенные рамкой внутри одного блока (их можно двигать вместе)
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
 const LEVH=99;
 const MAPPOS={};
@@ -1541,22 +1551,6 @@ function boxOf(ids,P){   // рамка вокруг уровней
   // рамка всегда занимает целые клетки сетки, поэтому при любой высоте этажей блоки складываются без щелей
   const W=Math.ceil((x1-x0+GL-1)/PX)*PX-GL, H=Math.ceil((y1-y0+GL-1)/STEP)*STEP-GL, ex=(W-(x1-x0))/2;
   return {x0:x0-ex,x1:x1+ex,y0,y1:y0+H};
-}
-// «Башня» - блок, который намного выше, чем всё остальное, разложенное ровными рядами.
-// Возвращает план треугольника (номер башни и высоты колонок по бокам) или null. Размеры блоков - в клетках сетки.
-function pyramidPlan(sizes){
-  let t=0; sizes.forEach((o,i)=>{if(o.rows>sizes[t].rows) t=i;});
-  const T=sizes[t]; if(!T||T.rows<8) return null;
-  const A=sizes.reduce((s,o,i)=>i===t?s:s+o.cols*o.rows,0);   // сколько клеток занимают остальные
-  const flat=Math.ceil(Math.sqrt(A)/1.5);   // примерная высота, если разложить их без башни
-  if(!A||T.rows<1.6*flat) return null;
-  const n=Math.max(3,Math.ceil(A/(.45*T.rows))-1);   // колонок с каждой стороны
-  // чем ближе к башне, тем колонка выше: веса n, n-1, ... 1
-  const h=Array.from({length:n},(_,i)=>Math.floor(A*(n-i)/(n*(n+1))));
-  let left=A-2*h.reduce((a,b)=>a+b,0);
-  const L=[...h], R=[...h];
-  for(let i=0;left>0;i++,left--) (i%2?R:L)[Math.floor(i/2)%n]++;
-  return {t,n,heights:[...L.reverse(),...Array(T.cols).fill(0),...R]};
 }
 // Сетка: рамка по ширине всегда занимает целое число колонок (PX), поэтому блоки стоят ровными рядами без щелей.
 // Занятость хранится по колонкам: списком отрезков по высоте. Ищем самое высокое свободное место, ближнее к центру.
@@ -1585,10 +1579,6 @@ function compact(pid,first){
   const rest=L.filter(o=>!o.hot), base=rest.length?rest:L;
   const x0g=Math.min(...base.map(o=>o.b.x0));
   let y0g=Math.min(...base.map(o=>o.b.y0));
-  // треугольник: считаем всё вверх ногами - тогда то же самое «всплытие» прижимает блоки к низу башни
-  const plan=pyramidPlan(L.map(o=>({cols:o.w,rows:Math.round((o.h+GL)/STEP)})));
-  const floor=plan?y0g+L[plan.t].h:0;
-  if(plan){for(const o of L) o.b={...o.b,y0:floor-(o.b.y0+o.h),realY:o.b.y0}; y0g=0;}
   const used=new Set();
   for(const o of L){o.col=Math.round((o.b.x0-x0g)/PX); for(let i=0;i<o.w;i++) used.add(o.col+i);}
   const cols=[...used].sort((a,b)=>a-b);
@@ -1598,7 +1588,7 @@ function compact(pid,first){
     const c0=cols.indexOf(o.col), mine=Array.from({length:o.w},(_,i)=>occ.get(c0+i)||[]).flat();
     const y=[y0g,...mine.map(r=>r[1]+GL)].sort((a,b)=>a-b).find(y=>mine.every(([p,z])=>p>=y+o.h+GL-1||z<=y-GL+1));
     for(let i=0;i<o.w;i++){if(!occ.has(c0+i)) occ.set(c0+i,[]); occ.get(c0+i).push([y,y+o.h]);}
-    const dx=x0g+c0*PX-o.b.x0, dy=plan?floor-(y+o.h)-o.b.realY:y-o.b.y0;
+    const dx=x0g+c0*PX-o.b.x0, dy=y-o.b.y0;
     for(const id of o.c.ids){const q=st.P.get(id);st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});}
   }
 }
@@ -1657,22 +1647,13 @@ function mapLayout(pid,nodes,pairs){
   const lay=comps.map(c=>{const L=layBlock(c.units),b=boxOf(c.ids,L);return {c,L,b,w:b.x1-b.x0,h:b.y1-b.y0};});
   const area=lay.reduce((s,o)=>s+(o.w+GL)*(o.h+GL),0);
   const size=o=>({cols:Math.round((o.w+GL)/PX),rows:Math.round((o.h+GL)/STEP)});
-  const plan=pyramidPlan(lay.map(size));
-  const NC=plan?plan.heights.length:Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(Math.sqrt(area)*1.5/PX)), x0g=-NC*PX/2;
+  // ширина поля: примерно как у экрана (1.65:1), но если есть очень высокий блок, поле уже, чтобы остальное встало рядом и под ним
+  const Ht=Math.max(...lay.map(o=>o.h+GL),Math.sqrt(area/1.65));
+  const NC=Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(1.1*area/Ht/PX)), x0g=-NC*PX/2;
   const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g+1)/PX);c<=Math.floor((r.x1-1-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
   const set=(o,x,y)=>{for(const [id,q] of o.L) put(id,q.x+x-o.b.x0,q.y+y-o.b.y0); occAdd(boxOf(o.c.ids,P));};
-  let floor=Infinity;
-  if(plan){   // башню - в середину, над боковыми колонками «занимаем» пустоту: получается треугольник
-    const T=lay[plan.t], rows=size(T).rows;
-    floor=rows*STEP-GL;
-    plan.heights.forEach((h,c)=>{if(h) occ.set(c,[[-STEP,(rows-h)*STEP-GL]]);});
-    set(T,x0g+plan.n*PX,0);
-  }
-  lay.forEach((o,i)=>{
-    if(plan&&i===plan.t) return;
-    const at=packSpot(occ,x0g,NC,size(o).cols,o.h,floor);
-    set(o,at.x,at.y);
-  });
+  // каждый блок встаёт в самое высокое свободное место (ближе к центру); сложные блоки идут первыми и оказываются сверху в середине
+  for(const o of lay){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
   return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
@@ -1750,7 +1731,7 @@ function mapDraw(pid){
   for(const [id,pt] of P){
     const n=byId.get(id), sel=hl.includes(id);
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
-    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
+    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
   return ed+nd;
 }
@@ -1911,7 +1892,7 @@ function bindMap(pid,player){
     apply();
   };
   // при клике по уровню ждём, не второе ли это нажатие (перетаскивание блока)
-  const settle=()=>{clearTimeout(timer); timer=setTimeout(()=>{if(svg.isConnected) frame();},MAPSEL&&MAPSEL.kind==='node'?400:0);};
+  const settle=()=>{clearTimeout(timer); timer=setTimeout(()=>{if(svg.isConnected) frame();},0);};
   svg.settle=settle;
   svg.addEventListener('pointerdown',()=>clearTimeout(timer));
   MAPRO?.disconnect();   // старый наблюдатель от прошлой карты сдвигал новую влево
@@ -1932,20 +1913,32 @@ function bindMap(pid,player){
   const toMap=e=>{const r=svg.getBoundingClientRect();return {x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k};};
   const nodeAt=(p,skip)=>{for(const [id,n] of st.P) if(id!==skip&&Math.abs(p.x-n.x)<=MW/2+12&&Math.abs(p.y-n.y)<=MH/2+12) return id; return null;};
   const endLink=()=>{svg.classList.remove('linking');g.querySelector('#draft')?.remove();g.querySelector('.port.hot')?.classList.remove('hot');};
+  const NS='http://www.w3.org/2000/svg', noSel=()=>{MSEL={pid:0,ids:new Set()}; g.querySelectorAll('.mn.msel').forEach(x=>x.classList.remove('msel'));};
+  svg.addEventListener('mousedown',e=>{if(e.button===1) e.preventDefault();});   // браузер не должен включать свою автопрокрутку
+  svg.addEventListener('auxclick',e=>{if(e.button===1) e.preventDefault();});
   svg.addEventListener('pointerdown',e=>{
+    if(e.button===1){   // зажатое колесо - двигаем всю карту
+      e.preventDefault();
+      d={t:'pan',mid:true,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false}; svg.classList.add('panning');
+      try{svg.setPointerCapture(e.pointerId);}catch(_){}
+      return;
+    }
     if(e.button) return;
-    const port=e.target.closest('.port'), n=e.target.closest('.mn'), ed=e.target.closest('.me');
-    const fr=e.target.closest('.frame');
+    const port=e.target.closest('.port'), n=e.target.closest('.mn'), ed=e.target.closest('.me'), fr=e.target.closest('.frame');
     if(port){d={t:'link',id:+n.dataset.id,side:port.dataset.side,to:null};svg.classList.add('linking');}
-    else if(n||fr){
-      const id=n?+n.dataset.id:null, u=n?st.units.find(u=>u.ids.includes(id)):null, ids=u?u.ids:st.comps[+fr.dataset.c].ids;
-      const key=n?'n'+id:'f'+fr.dataset.c, now=performance.now(), dbl=lastPress.key===key&&now-lastPress.t<400;
+    else if(n){   // зажали уровень: тянем его (или всё выделенное, если он выделен)
+      const id=+n.dataset.id, u=st.units.find(u=>u.ids.includes(id));
+      let us=[u];
+      if(MSEL.pid===pid&&MSEL.ids.has(id)) us=st.units.filter(v=>v.ids.some(i=>MSEL.ids.has(i))); else noSel();
+      const ids=us.flatMap(v=>v.ids);
+      d={t:'move',node:id,u:us.length===1?us[0]:null,us,ids,sx:e.clientX,sy:e.clientY,moved:false,from:new Map(ids.map(i=>[i,{...st.P.get(i)}]))};
+      svg.classList.add('moving');
+    }else{   // зажали пустое место: рамка выделения (только внутри одного блока)
+      const now=performance.now(), key=fr?'f'+fr.dataset.c:'', dbl=!!fr&&lastPress.key===key&&now-lastPress.t<400;
       lastPress=dbl?{key:'',t:0}:{key,t:now};
-      if(dbl){   // второе нажатие подряд: тянем сам блок
-        d={t:'move',dbl:true,node:id,u,ids,sx:e.clientX,sy:e.clientY,moved:false,from:new Map(ids.map(i=>[i,{...st.P.get(i)}]))};
-        svg.classList.add('moving');
-      }else d={t:'pan',node:id,ed:null,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};   // одно нажатие: двигаем всю карту, клик без сдвига выбирает
-    }else d={t:'pan',ed,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};
+      if(dbl){MSEL={pid,ids:new Set(st.comps[+fr.dataset.c].ids)}; g.innerHTML=mapDraw(pid); d=null; return;}   // двойной клик по блоку - выделить весь блок
+      d={t:'marq',ed,c:fr?+fr.dataset.c:null,p0:toMap(e),p1:null,sx:e.clientX,sy:e.clientY,moved:false};
+    }
     try{svg.setPointerCapture(e.pointerId);}catch(_){}
   });
   svg.addEventListener('pointermove',e=>{
@@ -1956,6 +1949,13 @@ function bindMap(pid,player){
       d.moved=true;V.tx=d.tx+dx;V.ty=d.ty+dy;apply();return;
     }
     if(d.t==='move'){moveTo(e);return;}
+    if(d.t==='marq'){
+      if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)<5) return;
+      d.moved=true; const p=d.p1=toMap(e);
+      let r=g.querySelector('#marq'); if(!r){r=document.createElementNS(NS,'rect');r.id='marq';r.setAttribute('class','marq');g.appendChild(r);}
+      r.setAttribute('x',Math.min(d.p0.x,p.x)); r.setAttribute('y',Math.min(d.p0.y,p.y)); r.setAttribute('width',Math.abs(p.x-d.p0.x)); r.setAttribute('height',Math.abs(p.y-d.p0.y));
+      return;
+    }
     const p=toMap(e), A=st.P.get(d.id), [ax,ay]=PORTS[d.side];
     d.to=nodeAt(p,d.id);
     g.querySelector('.port.hot')?.classList.remove('hot');
@@ -2002,6 +2002,15 @@ function bindMap(pid,player){
       for(const t of ty) if(Math.abs(t-y)<=SNAP/V.k&&t>=lo&&t<=hi&&(snap===null||Math.abs(t-y)<Math.abs(snap-y))) snap=t;
       dy=(snap??y)-y0;
     }
+    if(!d.u){   // несколько кусков сразу: порядок «сложнее» с теми, кто остался на месте, не нарушаем, и на соседей не наезжаем
+      const sel=new Set(d.us); let lo=-1e9,hi=1e9;
+      for(const u of d.us){
+        const y0=d.from.get(u.ids[0]).y;
+        for(const v of u.preds) if(!sel.has(v)) lo=Math.max(lo,st.P.get(v.ids[0]).y+MINDY-y0);
+        for(const v of u.succs) if(!sel.has(v)) hi=Math.min(hi,st.P.get(v.ids[0]).y-MINDY-y0);
+      }
+      dy=Math.max(lo,Math.min(hi,dy)); [dx,dy]=fit(dx,dy);
+    }
     let snapX=null;
     if(d.u){   // по горизонтали: ровно под/над другим уровнем блока или посередине между двумя из одного этажа
       const others=st.comps.find(c=>c.ids.includes(d.ids[0])).ids.filter(i=>!d.from.has(i)).map(i=>st.P.get(i));
@@ -2020,20 +2029,32 @@ function bindMap(pid,player){
   };
   const revert=q=>{for(const [id,o] of q.from) st.P.set(id,o);g.innerHTML=mapDraw(pid);};
   svg.addEventListener('pointerup',()=>{
-    if(!d) return; const q=d; d=null; endLink(); svg.classList.remove('moving');
+    if(!d) return; const q=d; d=null; endLink(); svg.classList.remove('moving','panning');
     if(q.t==='link'){if(q.to!=null) linkDrop(pid,q.id,q.side,q.to);}
     else if(q.t==='move'&&q.moved){
       UNDO.push({pid,pos:JSON.parse(JSON.stringify(loadPos(pid)))});
       compact(pid,q.ids[0]); savePos(pid); g.innerHTML=mapDraw(pid); apply();
     }
-    else if(!q.moved){
-      if(q.dbl){}   // двойное нажатие без сдвига: выбор уже был при первом клике
-      else if(q.node!=null) nodeClick(pid,q.node);
+    else if(q.t==='marq'&&q.moved){   // рамка отпущена: выделяем уровни только того блока, где её начали
+      g.querySelector('#marq')?.remove();
+      const x0=Math.min(q.p0.x,q.p1.x), x1=Math.max(q.p0.x,q.p1.x), y0=Math.min(q.p0.y,q.p1.y), y1=Math.max(q.p0.y,q.p1.y);
+      const hit=[...st.P].filter(([,n])=>n.x+MW/2>=x0&&n.x-MW/2<=x1&&n.y+MH/2>=y0&&n.y-MH/2<=y1).map(([id])=>id);
+      let ci=q.c;
+      if(ci==null&&hit.length){let best=Infinity; for(const id of hit){const n=st.P.get(id), dd=Math.hypot(n.x-q.p0.x,n.y-q.p0.y); if(dd<best){best=dd;ci=st.comps.findIndex(c=>c.ids.includes(id));}}}
+      const comp=ci!=null?st.comps[ci]:null, ids=comp?hit.filter(id=>comp.ids.includes(id)):[];
+      const us=st.units.filter(v=>v.ids.some(i=>ids.includes(i)));   // равные уровни выделяются вместе
+      MSEL={pid:us.length?pid:0,ids:new Set(us.flatMap(v=>v.ids))}; g.innerHTML=mapDraw(pid);
+    }
+    else if(!q.moved&&!q.mid){
+      if(q.node!=null) nodeClick(pid,q.node);
       else if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};showSel(pid);}
-      else if(MAPSEL){MAPSEL=null;showSel(pid);}
+      else{
+        if(MSEL.ids.size){MSEL={pid:0,ids:new Set()}; g.innerHTML=mapDraw(pid);}
+        if(MAPSEL){MAPSEL=null;showSel(pid);}
+      }
     }
   });
-  const stop=()=>{svg.classList.remove('moving'); if(!d||d.t==='pan'){d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
+  const stop=()=>{svg.classList.remove('moving','panning'); if(!d||d.t==='pan'||d.t==='marq'){g.querySelector('#marq')?.remove();d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
   svg.addEventListener('pointercancel',stop);
   svg.cancelLink=stop;   // Esc во время протягивания или перемещения
   svg.goTo=q=>{V.k=Math.max(V.k,.9);V.tx=visW()/2-q.x*V.k;V.ty=(svg.clientHeight||560)/2-q.y*V.k;apply();};
