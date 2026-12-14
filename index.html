@@ -1290,9 +1290,13 @@ function showList(pid){
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
 function toggleHist(row){const open=row.classList.toggle('open'); open?HOPEN.add(row.dataset.h):HOPEN.delete(row.dataset.h);}
+// клик по строке мнения (не по кнопке, ссылке и не при выделении текста) раскрывает или сворачивает его - в любой панели, где есть история
+document.addEventListener('click',e=>{
+  const r=e.target.closest&&e.target.closest('.hrow'); if(!r||e.target.closest('button,a,input,select,textarea,.xmenu')) return;
+  if(e.target.closest('.hmore')&&String(window.getSelection()||'').trim()) return;   // выделяли текст внутри подробностей
+  toggleHist(r);
+});
 function ppClick(e,done){
-  const hm=e.target.closest('.hmain');   // клик по пустому месту строки истории (не по кнопке и не по ссылке) раскрывает мнение
-  if(hm&&!e.target.closest('button,a,input,.xmenu')){toggleHist(hm.closest('.hrow'));return true;}
   const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
   const own=root.classList.contains('newop'), pid=+root.dataset.p, act=b.dataset.pp;
   const a=+(own?root.querySelector('.na').value:root.dataset.a), c=+(own?root.querySelector('.nb').value:root.dataset.b);
