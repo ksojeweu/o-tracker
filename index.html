@@ -390,7 +390,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .cycbox li.bad{list-style:none;margin-left:-20px;color:var(--cycle)}
 /* машина времени */
 .mapwrap.tmopen{--tmh:212px}
-.mapwrap.tmopen .map{bottom:var(--tmh);height:auto}
+.mapwrap.tmopen .map{bottom:var(--tmh);height:calc(100% - var(--tmh))}
 .mapwrap.tmopen .zoom,.mapwrap.tmopen .legend{bottom:calc(var(--tmh) + 8px)}
 .zoom button.on{background:var(--unkbg);color:var(--acc)}
 .tmdock{left:0;right:0;bottom:0;height:var(--tmh);display:flex;flex-direction:column;border-width:1px 0 0;border-radius:0;background:var(--bg);z-index:12}
@@ -1646,8 +1646,8 @@ function mapNodes(pid){
 // Куски равных уровней (двигаются вместе, стоят рядом) и порядок «кто сложнее», по которому их нельзя менять местами.
 // Возвращает куски сверху вниз: {ids, pos, preds: кто обязан быть выше, succs: кто ниже}
 // Противоречивые мнения уже отсеяны при разборе (solve), поэтому кругов здесь нет.
-function mapUnits(pid,nodes){
-  const m=model(pid), ids=new Set(nodes.map(n=>n.id)), rep=new Map(), grp=new Map();
+function mapUnits(pid,nodes,m=model(pid)){
+  const ids=new Set(nodes.map(n=>n.id)), rep=new Map(), grp=new Map();
   for(const n of nodes){   // куски равных (равенство может идти и через уровень, которого нет на карте)
     if(rep.has(n.id)) continue;
     const st=[n.id], seen=new Set(st), G={key:n.id,ids:[],pos:Infinity};
@@ -1775,14 +1775,14 @@ function layBlock(units){
   return L;
 }
 // позиции всех уровней игрока: сохранённые, а для новых и объединившихся блоков - заново
-function mapLayout(pid,nodes,pairs){
-  const units=mapUnits(pid,nodes), of=new Map(units.flatMap(u=>u.ids.map(id=>[id,u])));
+function mapLayout(pid,nodes,pairs,past){   // past - модель на момент в прошлом: раскладываем с нуля, без сохранённых мест
+  const units=mapUnits(pid,nodes,past), of=new Map(units.flatMap(u=>u.ids.map(id=>[id,u])));
   const up=new Map(units.map(u=>[u,u])), root=u=>{while(up.get(u)!==u){up.set(u,up.get(up.get(u)));u=up.get(u);}return u;};
   for(const u of units) for(const v of u.succs) up.set(root(v),root(u));
   for(const g of pairs) up.set(root(of.get(g.eff.b)),root(of.get(g.eff.a)));   // любая линия объединяет блоки
   const by=new Map();
   for(const u of units){const r=root(u);if(!by.has(r))by.set(r,{units:[],ids:[],pos:Infinity});const c=by.get(r);c.units.push(u);c.ids.push(...u.ids);c.pos=Math.min(c.pos,u.pos);}
-  const comps=[...by.values()].sort((a,b)=>a.pos-b.pos), S=loadPos(pid), P=new Map(), boxes=[], fresh=[];
+  const comps=[...by.values()].sort((a,b)=>a.pos-b.pos), S=past?{n:{},k:{}}:loadPos(pid), P=new Map(), boxes=[], fresh=[];
   const put=(id,x,y)=>P.set(id,{x,y,row:y});
   for(const c of comps) c.sig=Math.min(...c.ids)+'.'+c.ids.length+([...layBlock(c.units).values()].some(q=>q.x)?':'+LEVH:'');
   {   // блоки соединились, разошлись или уровень пропал: старая расстановка уже не подходит, раскладываем всё заново (как «Разложить заново»)
@@ -1982,6 +1982,25 @@ function tmInfo(pid){
   evs.sort((x,y)=>x.t-y.t||(x.k==='pass'?0:1)-(y.k==='pass'?0:1));
   const r={m,vf,evs,t0:evs.length?evs[0].t:null}; TMI.set(pid,r); return r;
 }
+// своя блочная расстановка для момента в прошлом: только из того, что тогда уже было
+function tmLay(pid,tv){
+  if(!tv.lay){
+    const nodes=mapNodes(pid).filter(n=>tv.vis.has(n.id));
+    const pairs=[...tv.m.pairs.values()].filter(g=>g.eff&&tv.vis.has(g.eff.a)&&tv.vis.has(g.eff.b));
+    tv.lay={...mapLayout(pid,nodes,pairs,tv.m),nodes,pairs};
+  }
+  return tv.lay;
+}
+// плавный переезд уровней со старых мест на новые; рамки и линии проявляются
+function tmAnimate(g,old){
+  const css=t=>t.replace(/translate\(([-\d.]+) ([-\d.]+)\)/,'translate($1px, $2px)');
+  for(const el of g.querySelectorAll('.mn')){
+    const a=old.get(el.dataset.id), b=el.getAttribute('transform');
+    if(!a) el.animate([{opacity:0,offset:0}],350);
+    else if(a!==b) el.animate([{transform:css(a)},{transform:css(b)}],{duration:350,easing:'ease-in-out'});
+  }
+  for(const el of g.querySelectorAll('.frame,.me,.sk')) el.animate([{opacity:0,offset:0}],450);
+}
 // что видно на выбранный момент (или null, если машина времени выключена или стоит на «сейчас»)
 function tmView(pid){
   if(!tmActive(pid)) return null;
@@ -2003,7 +2022,9 @@ function tmRender(pid){
     S.keys=k;
   }else S.keys=null;
   svg.classList.toggle('tm',!!tv);
-  $('#mapg').innerHTML=mapDraw(pid);
+  const g=$('#mapg'), old=new Map([...g.querySelectorAll('.mn')].map(el=>[el.dataset.id,el.getAttribute('transform')]));
+  g.innerHTML=mapDraw(pid);
+  tmAnimate(g,old);
   tmUi(pid);
 }
 function tmSet(pid,t){
@@ -2108,10 +2129,9 @@ document.addEventListener('keydown',e=>{
 });
 
 function mapDraw(pid){
-  const {P,comps,units,nodes,pairs:pairsNow}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
-  // машина времени: расстановка всегда по итоговому состоянию, а на выбранный момент просто прячем то, чего ещё не было
+  // машина времени: у каждого момента своя расстановка (tmLay), в настоящем - обычная (MAPST)
   const tv=tmView(pid), vset=tv?tv.vis:null, fr=tv?tmOf(pid).fresh:null;
-  const pairs=tv?[...tv.m.pairs.values()].filter(g=>g.eff&&vset.has(g.eff.a)&&vset.has(g.eff.b)):pairsNow;
+  const {P,comps,units,nodes,pairs}=tv?tmLay(pid,tv):MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
   let ed='', nd='';
   const hl=selIds();
   const cyc=MAPSEL&&MAPSEL.kind==='edge'?cycleOf(pid,MAPSEL.a,MAPSEL.b):null;
@@ -2186,7 +2206,7 @@ function litStyle(pid,id,P,pairs){
 // точки для связей: смещение от середины блока. Верх с низом - «сложнее», левая с правой - «равны»
 const PORTS={t:[0,-MH/2],b:[0,MH/2],l:[-MW/2,0],r:[MW/2,0]}, OPP={t:'b',b:'t',l:'r',r:'l'};
 function mapBounds(pid){   // границы содержимого карты
-  const st=MAPST[pid]; return st&&st.P.size?boxOf([...st.P.keys()],st.P):null;
+  const tv=tmView(pid), st=tv?tmLay(pid,tv):MAPST[pid]; return st&&st.P.size?boxOf([...st.P.keys()],st.P):null;
 }
 function fitView(pid,w,h){
   const st=MAPST[pid]; if(!st||!st.P.size) return {tx:w/2,ty:20,k:1};
@@ -2427,6 +2447,7 @@ function bindMap(pid,player){
       return;
     }
     if(e.button) return;
+    if(tmActive(pid)){d={t:'pan',sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false}; try{svg.setPointerCapture(e.pointerId);}catch(_){} return;}
     const port=e.target.closest('.port'), n=e.target.closest('.mn'), ed=e.target.closest('.me'), fr=e.target.closest('.frame');
     if(port){d={t:'link',id:+n.dataset.id,side:port.dataset.side,to:null};svg.classList.add('linking');}
     else if(n){   // зажали уровень: тянем его (или всё выделенное, если он выделен)
@@ -2652,8 +2673,9 @@ async function renderPlayers(){
         const hits=q?st.nodes.filter(n=>`#${n.pos} ${n.name}`.toLowerCase().includes(q)).sort((a,b)=>a.pos-b.pos):[];
         if(!hits.length) return;
         hitN=(hitN+step)%hits.length;
-        const id=hits[hitN].id; svg.querySelector(`.mn[data-id="${id}"]`).classList.add('found');
-        svg.goTo(st.P.get(id));
+        const id=hits[hitN].id; const el=svg.querySelector(`.mn[data-id="${id}"]`); if(!el) return;   // тогда этого уровня ещё не было
+        el.classList.add('found');
+        const tv=tmView(pid); svg.goTo((tv?tmLay(pid,tv):st).P.get(id));
       };
       const showPops=()=>$('#mz-find').classList.toggle('hidden',!FINDOPEN);
       $('#mz-findbtn').onclick=()=>{FINDOPEN=!FINDOPEN;showPops();if(FINDOPEN){$('#mz-find').focus();find(0);}};
