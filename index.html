@@ -343,7 +343,6 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .newico svg:last-child,.pair details[open] .newico svg:first-child,.sblock:not(.folded) .newico svg:first-child{display:none}
 .pair details[open] .newico svg:last-child,.sblock:not(.folded) .newico svg:last-child{display:block}
 .sblock.folded .fold .newico svg{transform:none}
-.pp .lsadd{display:inline-flex;align-items:center;gap:5px;margin:2px 0 6px;padding:2px 8px;font-size:12px}
 .pair .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 6px}
 .pair .vs-a,.pair .vs-b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pair .vs-a{text-align:left}
@@ -1285,7 +1284,8 @@ function checkForm(root){
   const bad=needRel||needA||needB||!o.date||!o.from||needText;
   let badRow=false;   // список: каждый уровень выбран и не повторяется
   const lv=[...root.querySelectorAll('.lsl .lv')], vals=lv.map(x=>x.value);
-  lv.forEach((x,i)=>{const wrong=!x.value||vals.indexOf(x.value)!==i; x.classList.toggle('need',wrong); badRow||=wrong;});
+  let used=vals.length; while(used>0&&!vals[used-1]) used--;   // пустой хвост не считается
+  lv.forEach((x,i)=>{const wrong=i<Math.max(used,2)&&(!x.value||vals.indexOf(x.value)!==i); x.classList.toggle('need',wrong); badRow||=wrong;});
   root.querySelector('[data-pp=save]').disabled=bad||badRow;
   return !(bad||badRow);
 }
@@ -1404,7 +1404,7 @@ function ppClick(e,done){
     done&&done();
     if(root.classList.contains('newls')){   // список: каждый уровень сложнее следующего
       NEWLS=null;
-      const ids=[...root.querySelectorAll('.lsl .lv')].map(x=>+x.value), ls=uid();
+      const ids=[...root.querySelectorAll('.lsl .lv')].filter(x=>x.value).map(x=>+x.value), ls=uid();
       putEvs(ids.slice(1).map((y,i)=>({...newStmt(pid,'gt',ids[i],y,o),ls})));
       return true;
     }
@@ -2025,9 +2025,8 @@ const lsRow=(pid,i)=>`<div class="lrow"><span class="lsn">${i}</span><select cla
 let NEWLS=null, NEWTAB='op';
 function newListForm(pid){
   return `<div class="pp newls" data-p="${pid}">
-    <p class="hint">Сверху самый сложный, ниже — всё легче.</p>
-    <div class="lsl">${[1,2,3].map(i=>lsRow(pid,i)).join('')}</div>
-    <button type="button" class="lsadd" data-ls="add" title="добавить уровень в конец списка">${ic('M8 3v10M3 8h10',12)}уровень</button>
+    <p class="hint">Сверху самый сложный, ниже — всё легче. Следующая строка появится сама.</p>
+    <div class="lsl">${[1,2].map(i=>lsRow(pid,i)).join('')}</div>
     ${opFields()}
     <button type="button" data-pp="save" disabled>Сохранить список</button></div>`;
 }
@@ -2044,10 +2043,19 @@ document.addEventListener('click',e=>{
   }
   const b=e.target.closest&&e.target.closest('button[data-ls]'); if(!b) return;
   const root=b.closest('.pp'), box=root.querySelector('.lsl');
-  if(b.dataset.ls==='add') box.insertAdjacentHTML('beforeend',lsRow(+root.dataset.p,box.children.length+1));
-  else if(box.children.length>2) b.closest('.lrow').remove();   // меньше двух уровней список не бывает
+  if(box.children.length>2) b.closest('.lrow').remove();   // меньше двух строк не остаётся
+  fixRows(root); checkForm(root);
+});
+// последняя строка заполнена - сразу под ней появляется следующая; лишние пустые в конце убираются
+function fixRows(root){
+  const box=root.querySelector('.lsl'), pid=+root.dataset.p, v=()=>[...box.querySelectorAll('.lv')];
+  while(box.children.length>2&&!v()[box.children.length-1].value&&!v()[box.children.length-2].value) box.lastElementChild.remove();
+  if(v()[box.children.length-1].value) box.insertAdjacentHTML('beforeend',lsRow(pid,box.children.length+1));
   box.querySelectorAll('.lsn').forEach((n,i)=>n.textContent=i+1);
-  checkForm(root);
+}
+document.addEventListener('change',e=>{
+  if(!e.target.classList||!e.target.classList.contains('lv')) return;
+  const root=e.target.closest('.pp'); fixRows(root); checkForm(root);
 });
 // списки, созданные вручную (для раздела «Списки»)
 function manLists(pid){
