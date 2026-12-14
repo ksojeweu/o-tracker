@@ -1674,26 +1674,11 @@ function mapLayout(pid,nodes,pairs){
   lockWidth();
   return {units,comps,P};
 }
-// Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
-function mapVports(list,P){
-  const g=new Map(), out=new Map();
-  for(const e of list){
-    const A=P.get(e.a), B=P.get(e.b);
-    if(A.y===B.y) continue;
-    const up=A.y<B.y?e.a:e.b, dn=up===e.a?e.b:e.a;
-    for(const [id,side,oth] of [[up,'b',dn],[dn,'t',up]]){
-      const k=id+':'+side; if(!g.has(k)) g.set(k,[]); g.get(k).push({e,end:id===up?'u':'d',ox:P.get(oth).x});
-    }
-  }
-  for(const a of g.values()){
-    const n=a.length, st=n>1?Math.min(26,(MW-30)/(n-1)):0;
-    a.sort((x,y)=>x.ox-y.ox).forEach((q,i)=>{const o=out.get(q.e)||{u:0,d:0}; o[q.end]=(i-(n-1)/2)*st; out.set(q.e,o);});
-  }
-  return out;
-}
-// Линия сверху вниз не должна идти сквозь чужой уровень: тогда она выглядит как две отдельные связи.
-// Если прямая кривая кого-то задевает, ведём её по свободному проходу сбоку. null - обходить нечего.
-function detour(a,b,x1,y1,x2,y2,P){
+// Линия сверху вниз не должна идти сквозь чужой уровень. Если прямая кривая кого-то задевает, ведём её по дорожкам:
+// в щели между уровнями две дорожки (на 1/3 ширины от каждого края), в промежутке между этажами так же по высоте.
+// lanes помнит занятые участки, чтобы две линии не слились в одну. null - обходить нечего.
+const LANE=10;   // треть щели в 30 пикселей
+function detour(a,b,x1,y1,x2,y2,P,lanes){
   const near=[...P].filter(([id,n])=>id!==a&&id!==b&&n.y+MH/2>y1+1&&n.y-MH/2<y2-1).map(([,n])=>n);
   if(!near.length) return null;
   const mid=(y1+y2)/2;
@@ -1704,29 +1689,47 @@ function detour(a,b,x1,y1,x2,y2,P){
     hit=near.some(n=>Math.abs(x-n.x)<MW/2+2&&Math.abs(y-n.y)<MH/2-1);
   }
   if(!hit) return null;
-  let cx=null;   // проход: у левого или правого края какого-нибудь уровня, ближе всего к обоим концам
-  for(const n of near) for(const c of [n.x-MW/2-10,n.x+MW/2+10]){
-    if(near.some(m=>Math.abs(m.x-c)<MW/2+6)) continue;
-    if(cx===null||Math.abs(c-x1)+Math.abs(c-x2)<Math.abs(cx-x1)+Math.abs(cx-x2)) cx=c;
+  // занятые уровнями отрезки по горизонтали; всё между ними - свободные щели
+  const busy=[];
+  for(const [l,r] of near.map(n=>[n.x-MW/2,n.x+MW/2]).sort((p,q)=>p[0]-q[0])){
+    const last=busy[busy.length-1];
+    if(last&&l-last[1]<16) last[1]=Math.max(last[1],r); else busy.push([l,r]);
   }
-  if(cx===null) return null;
-  const h=Math.min(28,(y2-y1)/2);
-  return {d:`M${x1} ${y1} C${x1} ${y1+h*.7} ${cx} ${y1+h*.3} ${cx} ${y1+h} L${cx} ${y2-h} C${cx} ${y2-h*.3} ${x2} ${y2-h*.7} ${x2} ${y2}`,mx:cx,my:mid};
+  const cand=[];
+  for(let k=1;k<=8;k++) cand.push(busy[0][0]-k*LANE,busy[busy.length-1][1]+k*LANE);   // снаружи слева и справа
+  for(let i=1;i<busy.length;i++){
+    const L=busy[i-1][1], R=busy[i][0], o=Math.min(LANE,(R-L)/3);
+    cand.push(L+o,R-o);
+  }
+  const taken=c=>lanes.v.filter(q=>Math.abs(q.x-c)<7&&q.y0<y2&&q.y1>y1).length;
+  const cost=c=>taken(c)*1e6+Math.abs(c-x1)+Math.abs(c-x2);   // сначала свободные дорожки, из них ближайшая
+  const cx=cand.reduce((best,c)=>cost(c)<cost(best)?c:best);
+  lanes.v.push({x:cx,y0:y1,y1:y2});
+  // высота горизонтального участка: y - край уровня, dir - в какую сторону от него (1 вниз, -1 вверх)
+  const level=(y,dir,node,xa,xb)=>{
+    const x0=Math.min(xa,xb), x3=Math.max(xa,xb);
+    const free=h=>!lanes.h.some(q=>q.node!==node&&Math.abs(q.y-h)<4&&q.x0<x3&&q.x1>x0);
+    const h=[1,2,1.5,.5,2.5].map(k=>y+dir*k*LANE).find(free)??y+dir*LANE;
+    lanes.h.push({node,y:h,x0,x1:x3});
+    return h;
+  };
+  const ya=level(y1,1,'out'+a,x1,cx), yb=level(y2,-1,'in'+b,cx,x2);
+  const s1=Math.sign(cx-x1), s2=Math.sign(x2-cx), r=Math.min(5,Math.abs(cx-x1)/2,Math.abs(x2-cx)/2);   // r - скругление углов
+  return {d:`M${x1} ${y1} L${x1} ${ya-r} Q${x1} ${ya} ${x1+s1*r} ${ya} L${cx-s1*r} ${ya} Q${cx} ${ya} ${cx} ${ya+r} L${cx} ${yb-r} Q${cx} ${yb} ${cx+s2*r} ${yb} L${x2-s2*r} ${yb} Q${x2} ${yb} ${x2} ${yb+r} L${x2} ${y2}`,mx:cx,my:mid};
 }
-function edgeSvg(e,g,P,vo){
-  vo=vo||{u:0,d:0};
+function edgeSvg(e,g,P,lanes={v:[],h:[]}){
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un'),e.s==='y'?'auto':'hand'];   // цвет - подтверждено или нет, вид линии - источник: сплошная ручное, пунктир авто
   if(g.bad) cls.push('bad');
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
   if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
-    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x+vo.u,xb=B.x+vo.d;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;
-      const w=detour(e.a,e.b,xa,y1,xb,y2,P); if(w) ({d,mx,my}=w);}
+    if(B.y>A.y){const y1=A.y+MH/2,y2=B.y-MH/2,dy=(y2-y1)/2,xa=A.x,xb=B.x;d=`M${xa} ${y1} C${xa} ${y1+dy} ${xb} ${y2-dy} ${xb} ${y2}`;mx=(xa+xb)/2;my=(y1+y2)/2;
+      const w=detour(e.a,e.b,xa,y1,xb,y2,P,lanes); if(w) ({d,mx,my}=w);}
     else if(B.y===A.y){const y=A.y-MH/2;d=`M${A.x} ${y} C${A.x} ${y-42} ${B.x} ${y-42} ${B.x} ${y}`;mx=(A.x+B.x)/2;my=y-32;}
     else{cls.push('bad');const x1=A.x+MW/2,x2=B.x+MW/2;d=`M${x1} ${A.y} C${x1+90} ${A.y} ${x2+90} ${B.y} ${x2} ${B.y}`;mx=Math.max(x1,x2)+60;my=(A.y+B.y)/2;}
   }else{
     if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
-    else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x+vo.u,xd=D.x+vo.d;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
+    else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x,xd=D.x;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
   const lab=[e.k==='eq'?'=':'',e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
   return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
@@ -1760,7 +1763,7 @@ function mapSvg(pid){
 const selIds=()=>!MAPSEL||MAPSEL.kind==='player'?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
 // Цвет уровня по месту в топе: [место, [красный, зелёный, синий]]. Наверху топа точки стоят часто,
 // поэтому там цвет меняется быстро, а внизу - медленно.
-const HEAT=[[1,[255,35,35]],[20,[225,45,45]],[50,[170,55,60]],[100,[140,85,90]],[200,[115,115,125]],[500,[85,140,105]],[1200,[40,200,90]]];
+const HEAT=[[1,[255,35,35]],[20,[230,45,75]],[50,[185,60,135]],[100,[135,80,195]],[200,[65,110,235]],[500,[35,160,165]],[1200,[40,200,90]]];
 function heat(pos){
   let i=1; while(i<HEAT.length-1&&pos>HEAT[i][0]) i++;
   const [p0,c0]=HEAT[i-1], [p1,c1]=HEAT[i];
@@ -1773,8 +1776,9 @@ function mapDraw(pid){
   const hl=selIds();
   if(MAPMODE==='block') comps.forEach((c,i)=>{const b=boxOf(c.ids,P);ed+=`<rect class="frame${hl.length>1&&c.ids.some(id=>hl.includes(id))?' sel':''}" data-c="${i}" x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" rx="4"/>`;});
   for(const u of units) if(u.ids.length>1){const a=P.get(u.ids[0]),z=P.get(u.ids[u.ids.length-1]);ed+=`<line class="sk" x1="${a.x}" x2="${z.x}" y1="${a.y}" y2="${a.y}"/>`;}
-  const vis=mapReduce(pairs,P), VO=mapVports(vis.map(g=>g.eff),P);
-  for(const g of vis) ed+=edgeSvg(g.eff,g,P,VO.get(g.eff));
+  const vis=mapReduce(pairs,P), lanes={v:[],h:[]};
+  const len=g=>Math.abs(P.get(g.eff.a).y-P.get(g.eff.b).y);   // короткие линии выбирают дорожки первыми
+  for(const g of [...vis].sort((x,y)=>len(x)-len(y))) ed+=edgeSvg(g.eff,g,P,lanes);
   // мнение ещё не сохранено: рисуем его будущую линию
   if(MAPSEL&&MAPSEL.kind==='draft'&&!vis.some(g=>pkey(g.a,g.b)===pkey(MAPSEL.a,MAPSEL.b)))
     ed+=edgeSvg({a:MAPSEL.a,b:MAPSEL.b,k:MAPSEL.eq?'eq':'gt'},{},P).replace('class="me ','class="me sel ');
