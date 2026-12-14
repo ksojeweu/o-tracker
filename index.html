@@ -114,7 +114,8 @@ td.n{text-align:center;white-space:nowrap}
 .plmain{display:flex;flex-direction:column;min-width:0;min-height:0}
 .plrow{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-bottom:1px solid var(--line);flex:none}
 .plrow h3{margin:0;font-size:14px;white-space:nowrap}
-.plrow button.pnick{position:relative;padding:0;font-size:14px;cursor:copy}
+.plrow button.pnick{position:relative;padding:0;font-size:14px;cursor:grab}
+.plrow button.pnick:hover{text-decoration:none}
 .pnick.done::after{content:'скопировано';position:absolute;left:0;top:calc(100% + 4px);z-index:30;padding:2px 8px;font-weight:400;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:4px}
 #pl-cfg{margin-left:auto;flex:none}
 .notewrap.hidden{display:none}
@@ -124,8 +125,20 @@ td.n{text-align:center;white-space:nowrap}
 .ibtn:disabled{opacity:.35;cursor:default}
 .ibtn.big{width:26px;height:26px}
 .ibtn.end,.shead .ibtn{margin-left:auto}
-.shead{display:flex;align-items:center;gap:6px;min-height:30px;margin-top:8px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600}
+.shead{display:flex;align-items:center;gap:6px;min-height:30px;margin-top:8px;border-bottom:1px solid var(--line);font-size:12px;font-weight:600;background:var(--bg)}
+#mapside .shead{position:sticky;top:-8px;z-index:2}
 .shead em{font-style:normal;font-weight:400;color:var(--mut)}
+#mapside .shead button.fold{flex:1;display:flex;align-items:center;gap:6px;padding:4px 0;border:0;background:none;font-weight:600;text-align:left;cursor:pointer}
+.shead .fold svg{color:var(--mut)}
+.sblock.folded .fold svg{transform:rotate(-90deg)}
+.sblock.folded .sbody{display:none}
+.pp.newop{border:0;background:none;margin:0;padding:8px 0 4px}
+.newop .vs{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0}
+.newop .vs .fld{align-self:center}
+.newop select{width:100%;height:28px;padding:0 6px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px}
+.newop .vs-say{text-align:center;margin:4px 0}
+.newop [data-pp=save]{margin-top:4px}
+.newop:not(.touched) .need{border-color:var(--line)!important;outline:0!important}
 .yl{padding:4px 0 6px;border-bottom:1px solid var(--line)}
 .yl header{display:flex;align-items:center;gap:4px;min-height:22px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
 .yl ol{list-style:none;margin:0;padding:0}
@@ -1142,7 +1155,9 @@ function checkForm(root){
   root.querySelector('.po').classList.toggle('need',needText);
   root.querySelector('.datebtn').classList.toggle('need',!o.date);
   root.querySelector('.srcs').classList.toggle('need',!o.from);
-  const bad=needRel||!o.date||!o.from||needText;
+  const na=root.querySelector('.na'), nb=root.querySelector('.nb'), needA=!!na&&!na.value, needB=!!nb&&(!nb.value||nb.value===na.value);
+  if(na){na.classList.toggle('need',needA); nb.classList.toggle('need',needB);}
+  const bad=needRel||needA||needB||!o.date||!o.from||needText;
   root.querySelector('[data-pp=save]').disabled=bad;
   return !bad;
 }
@@ -1196,12 +1211,14 @@ function pairPanel(pid,a,b,nm,pre){
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
 function ppClick(e,done){
   const b=e.target.closest('button[data-pp]'), root=b&&b.closest('.pp'); if(!root) return false;
-  const a=+root.dataset.a, c=+root.dataset.b, pid=+root.dataset.p, act=b.dataset.pp;
+  const own=root.classList.contains('newop'), pid=+root.dataset.p, act=b.dataset.pp;
+  const a=+(own?root.querySelector('.na').value:root.dataset.a), c=+(own?root.querySelector('.nb').value:root.dataset.b);
   if(act==='now') formNow(b);
   else if(act==='save'){
     if(!checkForm(root)) return true;
     const o=readForm(root);
     done&&done();
+    if(own) NEWOP=null;
     addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
@@ -1694,16 +1711,44 @@ const profiles=info=>{
 function playerPanel(pid){
   const info=PLINFO[pid]||{}, links=profiles(info), L=ytLists(pid);
   const ops=[...model(pid).pairs.values()].filter(g=>g.eff).sort((x,y)=>String(y.eff.d||'').localeCompare(String(x.eff.d||'')));
-  const sec=(title,count,extra='')=>`<div class="shead"><span>${title}</span>${count!=null?`<em>${count}</em>`:''}${extra}</div>`;
+  const sec=(key,title,count,body,extra='')=>`<div class="sblock${FOLD[key]?' folded':''}"><div class="shead">
+      <button type="button" class="fold" data-fold="${key}" aria-expanded="${!FOLD[key]}" title="скрыть или показать">${ic('M4 6l4 4 4-4',12)}<span>${title}</span>${count!=null?`<em>${count}</em>`:''}</button>${extra}</div>
+      <div class="sbody">${body}</div></div>`;
   return `<div class="pp-player">
     <div class="phead"><b>${esc(info.name||'игрок '+pid)}</b>${links}<button type="button" class="ibtn end" data-nd="close" title="закрыть (Esc)">${ic(I_X)}</button></div>
     <div class="stat"><span>Уровней на карте</span><b>${mapNodes(pid).length}</b></div>
     <textarea class="cm" data-nd="note" rows="1" wrap="off" placeholder="комментарий об игроке" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${esc(getNote({id:pid}))}</textarea>
-    ${sec('Списки',L.n,L.allBtn)}
-    ${L.html||'<div class="empty">нет</div>'}
-    ${sec('Мнения',ops.length)}
-    ${ops.map(opRow).join('')||'<div class="empty">пока нет</div>'}</div>`;
+    ${sec('new','Новое мнение',null,newOpForm(pid))}
+    ${sec('lists','Списки',L.n,L.html||'<div class="empty">нет</div>',L.allBtn)}
+    ${sec('ops','Мнения',ops.length,ops.map(opRow).join('')||'<div class="empty">пока нет</div>')}</div>`;
 }
+// какие разделы панели скрыты (запоминается в браузере)
+const FOLD=(()=>{try{return JSON.parse(localStorage.getItem('pcFold'))||{};}catch(e){return {};}})();
+function toggleFold(b){
+  const k=b.dataset.fold; FOLD[k]=b.closest('.sblock').classList.toggle('folded'); b.setAttribute('aria-expanded',!FOLD[k]);
+  try{localStorage.setItem('pcFold',JSON.stringify(FOLD));}catch(e){}
+}
+// новое мнение прямо из панели игрока. Начатое не теряется при перерисовке: тот же элемент возвращается на место
+let NEWOP=null;
+function newOpForm(pid){
+  const opts=mapNodes(pid).sort((a,b)=>a.pos-b.pos).map(n=>`<option value="${n.id}">${esc(catName(n.id))}</option>`).join('');
+  const level=(cls,label)=>`<select class="${cls}" aria-label="${label}"><option value="">${label}</option>${opts}</select>`;
+  return `<div class="pp newop" data-p="${pid}">
+    <div class="vs">${level('na','первый уровень')}
+      <div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
+        <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
+      <input type="hidden" class="prel" value="ab">${level('nb','второй уровень')}</div>
+    <div class="vs-say">первый <b>${WORD.ab}</b></div>
+    ${opFields()}
+    <button type="button" data-pp="save" disabled>Сохранить мнение</button></div>`;
+}
+function mountNew(pid){
+  const fresh=$('#mapside .newop'); if(!fresh) return;
+  if(NEWOP&&+NEWOP.dataset.p===pid) fresh.replaceWith(NEWOP); else NEWOP=fresh;
+  checkForm(NEWOP);
+}
+// пустые поля подсвечиваем только после того, как форму начали заполнять
+['pointerdown','input'].forEach(ev=>document.addEventListener(ev,e=>e.target.closest&&e.target.closest('.newop')?.classList.add('touched')));
 function nodePanel(pid,id){
   const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
   const vu=safeUrl(n.video), rel=[...m.pairs.values()].filter(g=>g.eff&&(g.a===id||g.b===id));
@@ -1733,6 +1778,7 @@ function showSel(pid){
   const side=$('#mapside'), svg=$('#mapsvg'); if(!side||!svg) return renderPlayers();
   side.innerHTML=mapSide(pid); side.scrollTop=0;
   $('#pl-cfg')?.classList.toggle('act',MAPSEL?.kind==='player');
+  mountNew(pid);
   const found=svg.querySelector('.mn.found')?.dataset.id;
   $('#mapg').innerHTML=mapDraw(pid);   // перерисовываем: так появятся и скрытые стрелки выбранной пары
   if(found) svg.querySelector(`.mn[data-id="${found}"]`)?.classList.add('found');
@@ -1986,6 +2032,7 @@ async function renderPlayers(){
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
     box.innerHTML=`<div class="cols"><div class="plcol">${ytHint}<input type="search" id="plsearch" placeholder="поиск игрока" value="${esc(plQ)}"><div class="plg plhead"><span>игрок</span><small></small><small title="ваши мнения">мои</small><small title="автоматические мнения (из YouTube)">авто</small></div><div id="pllist">${list||'<p class="hint" style="padding:8px">нет игроков</p>'}</div></div><div class="vdiv" data-split="list" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div><div class="plmain">${detail}</div></div>`;
     $('#pllist').scrollTop=listScroll;
+    if(pid!=null) mountNew(pid);
     if($('#mapside')) $('#mapside').scrollTop=sideY;
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
     $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim()){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
@@ -2024,6 +2071,7 @@ async function renderPlayers(){
       $('#mz-find').onkeydown=e=>{if(e.key==='Enter') find(1); else if(e.key==='Escape'){e.preventDefault();FINDOPEN=false;showPops();}};
       $('#mapside').onclick=e=>{
         if(ppClick(e)) return;
+        const fold=e.target.closest('button[data-fold]'); if(fold){toggleFold(fold);return;}
         const more=e.target.closest('button[data-more]'); if(more){toggleList(more);return;}
         const nl=e.target.closest('button[data-nl]');
         if(nl){setListOff(pid,nl.dataset.nl,!listOff(pid,nl.dataset.nl));return;}
