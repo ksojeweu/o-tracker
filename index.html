@@ -114,6 +114,13 @@ td.n{text-align:center;white-space:nowrap}
 .plmain{display:flex;flex-direction:column;min-width:0;min-height:0}
 .plrow{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-bottom:1px solid var(--line);flex:none}
 .plrow h3{margin:0;font-size:14px;white-space:nowrap}
+.plrow button.pnick{position:relative;padding:0;font-size:14px;cursor:copy}
+.pnick.done::after{content:'скопировано';position:absolute;left:0;top:calc(100% + 4px);z-index:30;padding:2px 8px;font-weight:400;font-size:12px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:4px}
+#pl-cfg{margin-left:auto;flex:none}
+.notewrap.hidden{display:none}
+#mapside .plinks{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+#mapside textarea[data-nd=note]{display:block;width:100%;min-height:70px;resize:vertical}
+#mapside .nlist>div{margin-bottom:6px}
 .plrow button{padding:3px 9px;border-radius:4px}
 .plrow button.act{background:var(--unkbg);border-color:var(--unk)}
 .plink{border:1px solid var(--line);border-radius:4px;padding:2px 8px;color:inherit;text-decoration:none;font-size:12px;white-space:nowrap}
@@ -127,17 +134,18 @@ td.n{text-align:center;white-space:nowrap}
 .nlpop>div{margin-bottom:4px}
 .mapwrap{flex:1;min-height:0;position:relative}
 .ovl{position:absolute;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:4px}
-.zoom{right:8px;bottom:8px;display:flex;flex-direction:column}
+.zoom{right:8px;bottom:8px;display:flex;z-index:11}
 .mapwrap:has(#mapside:not(:empty)) .zoom{right:calc(min(var(--psw,360px),100%) + 8px)}
 .map.moving{cursor:grabbing}
 .zoom button,.help summary{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.zoom button+button{border-top:1px solid var(--line)}
+.zoom button~button{border-left:1px solid var(--line)}
 .zoom button:hover,.help summary:hover{background:var(--unkbg)}
 .help{left:8px;top:44px}
 .help summary{list-style:none}
 .help summary::-webkit-details-marker{display:none}
 .help div{width:320px;padding:8px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
-.legend{left:8px;bottom:8px;padding:4px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);max-width:calc(100% - 16px)}
+.legend{left:8px;bottom:8px;padding:4px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);max-width:calc(100% - 190px)}
+.mapwrap:has(#mapside:not(:empty)) .legend{max-width:calc(100% - min(var(--psw,360px),100%) - 190px)}
 .legend i{display:inline-block;width:20px;border-top:2px solid var(--mut);vertical-align:middle;margin-right:5px}
 .legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.bad{border-color:var(--warn)}
 #mapside{position:absolute;z-index:11;top:0;right:0;bottom:0;width:min(var(--psw,360px),100%);overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:8px}
@@ -324,10 +332,7 @@ tr.mid td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
 #tab-pl .modes button{border-radius:0}
 #tab-pl .modes button+button{border-left:0}
 #tab-pl .modes button.on{color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
-#mz-find,#mz-lev{position:absolute;right:calc(100% + 6px);width:240px;background:var(--card);border:1px solid var(--line);border-radius:4px}
-#mz-find{top:0;height:28px;padding:3px 8px!important}
-#mz-lev{top:58px;display:flex;align-items:center;gap:8px;padding:4px 8px;white-space:nowrap}
-#mz-lev input{flex:1;min-width:0}
+#mz-find{position:absolute;right:0;bottom:calc(100% + 6px);width:240px;height:28px;padding:3px 8px!important;background:var(--card);border:1px solid var(--line);border-radius:4px}
 .map .frame{fill:color-mix(in srgb,var(--fg) 3%,transparent);stroke:var(--line);cursor:move}
 .map .mn{cursor:grab}
 .map .mn.found rect{stroke:var(--warn);stroke-width:3}
@@ -529,16 +534,20 @@ const listOff=(pid,v)=>{const e=EVS[nlId(pid,v)];return !!e&&!e.off;};
 const setListOff=(pid,v,on)=>putEv({id:nlId(pid,v),p:pid,k:'nl',a:0,c:v,d:today(),s:'m',off:!on});
 const bannedList=(pid,e)=>e.src==='список'&&(listOff(pid,'*')||listOff(pid,vidOf(e)));
 let NLOPEN=false;   // раскрыт ли блок «Списки из YouTube»
-function listBlock(pid){
+function ytLists(pid){   // списки из YouTube: сколько их и строки с кнопками
   const by=new Map();
   for(const e of ytEvs(pid)) if(e.src==='список'){const v=vidOf(e); if(!by.has(v)) by.set(v,{e,n:0}); by.get(v).n++;}
-  if(!by.size) return '';
   const all=listOff(pid,'*');
   const items=[...by].sort((a,b)=>String(b[1].e.d).localeCompare(String(a[1].e.d))).map(([v,{e,n}])=>`<div>${esc(fmtD(e.d))} · ${e.vl!=null?esc(dname(e.vl)):'видео'} · пар: ${n}
     ${safeUrl(e.v)?`<a href="${esc(e.v)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}
     <button data-nl="${esc(v)}" ${all?'disabled':''}>${listOff(pid,v)?'включить':'отключить'}</button>${listOff(pid,v)?' <span class="mut">отключён</span>':''}</div>`).join('');
-  return `<details class="nlbox" data-p="${pid}" ${NLOPEN?'open':''}><summary>Списки из YouTube: ${by.size}${all?' (все отключены)':''}</summary>
-    <div class="nlpop"><div><button data-nl="*">${all?'включить все списки игрока':'отключить все списки игрока'}</button></div>${items}</div></details>`;
+  const head=by.size?`<div><button data-nl="*">${all?'включить все списки игрока':'отключить все списки игрока'}</button></div>`:'';
+  return {n:by.size,all,html:head+items};
+}
+function listBlock(pid){
+  const L=ytLists(pid); if(!L.n) return '';
+  return `<details class="nlbox" data-p="${pid}" ${NLOPEN?'open':''}><summary>Списки из YouTube: ${L.n}${L.all?' (все отключены)':''}</summary>
+    <div class="nlpop">${L.html}</div></details>`;
 }
 function bindListBlock(root){
   const box=root.querySelector('.nlbox'); if(!box) return;
@@ -1366,9 +1375,9 @@ function mapUnits(pid,nodes){
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
 const GL=6, PX=MW+2*PAD+GL, LAYV=`6:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
-let MAPMODE='block', MAPFIND='', FINDOPEN=false, LEVOPEN=false;
+let MAPMODE='block', MAPFIND='', FINDOPEN=false;
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
-let LEVH=(()=>{try{return +localStorage.getItem('pcLevH')||99;}catch(e){return 99;}})();
+const LEVH=99;
 const MAPPOS={};
 function loadPos(pid){
   if(!MAPPOS[pid]){try{MAPPOS[pid]=JSON.parse(localStorage.getItem('pcMap:'+pid));}catch(e){} if(!MAPPOS[pid]||MAPPOS[pid].v!==LAYV) MAPPOS[pid]={n:{},k:{}};}   // старая раскладка (другая версия) не подходит - кладём заново
@@ -1478,7 +1487,7 @@ function mapLayout(pid,nodes,pairs){
   for(const u of units){const r=root(u);if(!by.has(r))by.set(r,{units:[],ids:[],pos:Infinity});const c=by.get(r);c.units.push(u);c.ids.push(...u.ids);c.pos=Math.min(c.pos,u.pos);}
   const comps=[...by.values()].sort((a,b)=>a.pos-b.pos), S=loadPos(pid), P=new Map(), boxes=[], fresh=[];
   const put=(id,x,y)=>P.set(id,{x,y,row:y});
-  for(const c of comps) c.sig=Math.min(...c.ids)+'.'+c.ids.length+([...layBlock(c.units).values()].some(q=>q.x)?':'+LEVH:'');   // сменили высоту - сложные блоки кладём заново
+  for(const c of comps) c.sig=Math.min(...c.ids)+'.'+c.ids.length+([...layBlock(c.units).values()].some(q=>q.x)?':'+LEVH:'');
   {   // блоки соединились, разошлись или уровень пропал: старая расстановка уже не подходит, раскладываем всё заново (как «Разложить заново»)
     const have=new Set(units.flatMap(u=>u.ids));
     if(comps.some(c=>c.ids.some(id=>S.n[id]&&S.k[id]!==c.sig))||Object.keys(S.n).some(id=>!have.has(+id))){S.n={};S.k={};}
@@ -1580,7 +1589,7 @@ function mapSvg(pid){
   return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
 }
 // какие уровни сейчас подсвечены: один (открыт уровень) или два (открыто или создаётся мнение)
-const selIds=()=>!MAPSEL?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
+const selIds=()=>!MAPSEL||MAPSEL.kind==='player'?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
 function mapDraw(pid){
   const {P,comps,units,nodes,pairs}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
   let ed='', nd='';
@@ -1616,6 +1625,31 @@ function startView(pid,w,h){
   if(!B||v.k>=.6) return v;
   return {k:.6,tx:w/2-(B.x0+B.x1)/2*.6,ty:20-B.y0*.6};
 }
+function opRow(g){
+  const e=g.eff;
+  return `<div class="oprow">
+      <button class="ib tick" data-nd="ok" data-a="${g.a}" data-b="${g.b}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
+      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br><span class="mut">${srcT(e)} · ${esc(fmtD(e.d))}${g.changed||g.bad?' · ⚠':''}</span></div></div>`;
+}
+const profiles=info=>{
+  const link=(url,label,title)=>`<a class="plink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${label}</a>`;
+  const pcs=info.pc||[];
+  return (info.gl!=null?link('https://demonlist.org/profile/'+encodeURIComponent(info.gl),'GL','профиль на Global Demonlist'):'')
+    +pcs.map((id,i)=>link('https://pointercrate.com/demonlist/statsviewer?player='+encodeURIComponent(id),pcs.length>1?'PC '+(i+1):'PC','профиль на Pointercrate')).join('');
+};
+// «настройки» игрока: ссылки на листы, комментарий, количество уровней, списки из YouTube и все его мнения
+function playerPanel(pid){
+  const info=PLINFO[pid]||{}, links=profiles(info), L=ytLists(pid);
+  const ops=[...model(pid).pairs.values()].filter(g=>g.eff).sort((x,y)=>String(y.eff.d||'').localeCompare(String(x.eff.d||'')));
+  return `<div class="pcard"><h4>${esc(info.name||'игрок '+pid)}</h4>
+    ${links?`<div class="plinks">${links}</div>`:''}
+    <div class="mut">уровней на карте: ${mapNodes(pid).length}</div>
+    <div class="sub">Комментарий</div>
+    <textarea class="cm" data-nd="note" placeholder="комментарий об игроке">${esc(getNote({id:pid}))}</textarea>
+    <div class="sub">Списки из YouTube (${L.n})${L.n&&L.all?' — все отключены':''}</div>
+    <div class="nlist">${L.html||'<div class="mut">нет</div>'}</div>
+    <div class="sub">Мнения игрока (${ops.length})</div>${ops.map(opRow).join('')||'<div class="mut">пока нет</div>'}</div>`;
+}
 function nodePanel(pid,id){
   const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
   const vu=safeUrl(n.video), rel=[...m.pairs.values()].filter(g=>g.eff&&(g.a===id||g.b===id));
@@ -1627,9 +1661,7 @@ function nodePanel(pid,id){
       ${own?`<button class="ib" data-nd="nodate" title="убрать ручную дату">${ICO.back}</button>`:''}</div>
     <div class="sub">Комментарий</div>
     <textarea class="cm" data-nd="cmt" placeholder="комментарий к уровню у этого игрока">${esc(m.cmt.get(id)||'')}</textarea>
-    <div class="sub">Мнения об этом уровне (${rel.length})</div>${rel.map(g=>{const e=g.eff;return `<div class="oprow">
-      <button class="ib tick" data-nd="ok" data-a="${g.a}" data-b="${g.b}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
-      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br><span class="mut">${srcT(e)} · ${esc(fmtD(e.d))}${g.changed||g.bad?' · ⚠':''}</span></div></div>`;}).join('')||'<div class="mut">пока нет</div>'}
+    <div class="sub">Мнения об этом уровне (${rel.length})</div>${rel.map(opRow).join('')||'<div class="mut">пока нет</div>'}
     <div class="toolbar"><button data-nd="rm">${m.rm.has(id)?'Вернуть рекорд':'Убрать рекорд (не засчитывать)'}</button></div></div>`;
 }
 const MAPHELP='Выше — сложнее, равные стоят рядом; высота без линий ничего не значит. Потяните за уровень, чтобы передвинуть (выше более сложного не поднять), за рамку двигается весь блок. За точку на уровне — новое мнение: верх и низ «сложнее», бока «равны». Клик — панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, фон — сдвиг.';
@@ -1637,13 +1669,16 @@ let HELPOPEN=false;
 function mapSide(pid){
   if(!MAPSEL||MAPSEL.kind==='draft') return '';
   const x='<button type="button" class="x" data-nd="close" title="закрыть (Esc)">✕</button>';
+  if(MAPSEL.kind==='player') return x+playerPanel(pid);
   if(MAPSEL.kind==='node') return x+nodePanel(pid,MAPSEL.id);
-  return x+`<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
+  const back=MAPSEL.back?'<button type="button" data-nd="back">← к игроку</button>':'';
+  return x+back+`<div class="pcard">${pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre)}</div>`;
 }
 // выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
 function showSel(pid){
   const side=$('#mapside'), svg=$('#mapsvg'); if(!side||!svg) return renderPlayers();
   side.innerHTML=mapSide(pid); side.scrollTop=0;
+  $('#pl-cfg')?.classList.toggle('act',MAPSEL?.kind==='player');
   const found=svg.querySelector('.mn.found')?.dataset.id;
   $('#mapg').innerHTML=mapDraw(pid);   // перерисовываем: так появятся и скрытые стрелки выбранной пары
   if(found) svg.querySelector(`.mn[data-id="${found}"]`)?.classList.add('found');
@@ -1885,16 +1920,11 @@ async function renderPlayers(){
     const list=items.map(e=>`<div class="pi plg ${e.pid===PLSEL?'on':''}" data-p="${e.pid}"><span>${esc(PLINFO[e.pid].name)}</span><small title="${e.note?'есть комментарий':''}">${e.note?'•':''}</small><small>${e.man||''}</small><small>${e.yt||''}</small></div>`).join('');
     let detail='<p class="hint" style="padding:12px">Найдите игрока по нику слева.</p>';
     if(pid!=null){
-      const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'', pcs=info.pc||[];
-      const plink=(url,label,title)=>`<a class="plink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${label}</a>`;
-      const links=(info.gl!=null?plink('https://demonlist.org/profile/'+encodeURIComponent(info.gl),'GL','профиль на Global Demonlist'):'')
-        +pcs.map((id,i)=>plink('https://pointercrate.com/demonlist/statsviewer?player='+encodeURIComponent(id),pcs.length>1?'PC '+(i+1):'PC','профиль на Pointercrate')).join('');
-      detail=`<div class="plrow"><h3>${esc(info.name)}</h3>${links}<span class="notewrap"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><span class="mut" title="уровней на карте">уровней: ${mapNodes(pid).length}</span></div>
-        <div class="plrow">${listBlock(pid)}</div>
+      const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'';
+      detail=`<div class="plrow"><h3><button type="button" id="pl-nick" class="nick pnick" title="скопировать ник">${esc(info.name)}</button></h3><span class="notewrap${nm?'':' hidden'}"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><button type="button" id="pl-cfg" class="${MAPSEL?.kind==='player'?'act':''}" title="списки, мнения, ссылки на листы, комментарий">настройки</button></div>
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
-          <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><button id="mz-levbtn" title="высота между этажами">${mi('M8 2v12M5 4.500L8 1.800l3 2.700M5 11.500L8 14.200l3-2.700M2 1h2M12 1h2M2 15h2M12 15h2')}</button>
-            <input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
-            <label id="mz-lev" class="${LEVOPEN?'':'hidden'}">этажи<input type="range" min="66" max="198" step="11" value="${LEVH}"><b>${LEVH}</b></label><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
+          <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
+            <button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
           <div class="ovl legend"><span><i class="ok"></i>подтверждено ✓</span><span><i></i>не подтверждено</span><span><i class="yt"></i>из YouTube</span><span><i class="bad"></i>говорили разное</span></div>
           <div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
     }
@@ -1909,10 +1939,17 @@ async function renderPlayers(){
     $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;MAPSEL=null;renderPlayers();}};
     if($('#ytretry')) $('#ytretry').onclick=async()=>{YT=null;await ensureYt(true);renderPlayers();};
     if(pid!=null){
-      $('#plnote').oninput=e=>setNote({id:pid},e.target.value);
+      // комментарий в шапке и в панели - один и тот же; пустой в шапке не показываем (пока в нём не печатают)
+      $('#plnote').oninput=e=>{setNote({id:pid},e.target.value); const t=$('#mapside textarea[data-nd=note]'); if(t) t.value=e.target.value;};
+      $('#plnote').onblur=e=>e.target.parentElement.classList.toggle('hidden',!e.target.value.trim());
+      $('#pl-nick').onclick=async e=>{
+        const b=e.currentTarget, name=PLINFO[pid].name;
+        try{await navigator.clipboard.writeText(name);}
+        catch(_){const t=document.createElement('textarea');t.value=name;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
+        b.classList.add('done'); setTimeout(()=>b.classList.remove('done'),1200);
+      };
+      $('#pl-cfg').onclick=()=>{MAPSEL=MAPSEL?.kind==='player'?null:{kind:'player'};showSel(pid);};
       bindMap(pid);
-      
-      bindListBlock(box);
       $('#mz-redo').onclick=()=>{
         UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
         delete MAPV[pid]; renderPlayers();
@@ -1927,27 +1964,28 @@ async function renderPlayers(){
         const id=hits[hitN].id; svg.querySelector(`.mn[data-id="${id}"]`).classList.add('found');
         svg.goTo(st.P.get(id));
       };
-      const showPops=()=>{$('#mz-find').classList.toggle('hidden',!FINDOPEN);$('#mz-lev').classList.toggle('hidden',!LEVOPEN);};
-      $('#mz-findbtn').onclick=()=>{FINDOPEN=!FINDOPEN;LEVOPEN=false;showPops();if(FINDOPEN){$('#mz-find').focus();find(0);}};
-      $('#mz-levbtn').onclick=()=>{LEVOPEN=!LEVOPEN;FINDOPEN=false;showPops();};
-      const range=$('#mz-lev input');
-      range.oninput=()=>{$('#mz-lev b').textContent=range.value;};
-      range.onchange=()=>{LEVH=+range.value;try{localStorage.setItem('pcLevH',LEVH);}catch(e){} renderPlayers();};
+      const showPops=()=>$('#mz-find').classList.toggle('hidden',!FINDOPEN);
+      $('#mz-findbtn').onclick=()=>{FINDOPEN=!FINDOPEN;showPops();if(FINDOPEN){$('#mz-find').focus();find(0);}};
       $('#mz-find').oninput=e=>{MAPFIND=e.target.value;hitN=0;find(0);};
       $('#mz-find').onkeydown=e=>{if(e.key==='Enter') find(1); else if(e.key==='Escape'){e.preventDefault();FINDOPEN=false;showPops();}};
       $('#mapside').onclick=e=>{
         if(ppClick(e)) return;
-        const b=e.target.closest('[data-nd]'); if(!b) return;
+        const nl=e.target.closest('button[data-nl]');
+        if(nl){setListOff(pid,nl.dataset.nl,!listOff(pid,nl.dataset.nl));return;}
+        const b=e.target.closest('[data-nd]'); if(!b||b.tagName==='TEXTAREA') return;
         e.preventDefault(); const act=b.dataset.nd;
         if(act==='close'){MAPSEL=null;showSel(pid);}
         else if(act==='nodate') setDt(pid,MAPSEL.id,'');
         else if(act==='ok'){const g=model(pid).pairs.get(pkey(+b.dataset.a,+b.dataset.b));setOk(pid,g.a,g.b,!g.eff.ok);}
         else if(act==='rm') setRm(pid,MAPSEL.id,!model(pid).rm.has(MAPSEL.id));
-        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b};showSel(pid);}
+        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b,back:MAPSEL.kind==='player'};showSel(pid);}
+        else if(act==='back'){MAPSEL={kind:'player'};showSel(pid);}
       };
       $('#mapside').onchange=e=>{const t=e.target.closest('input[data-nd=date]');
         if(t&&MAPSEL&&MAPSEL.kind==='node'&&(!t.value||t.value>='2013')) setDt(pid,MAPSEL.id,t.value);};   // пока год печатают, там бывает 0002
-      $('#mapside').oninput=e=>{const t=e.target.closest('textarea[data-nd=cmt]');if(t&&MAPSEL&&MAPSEL.kind==='node') setCm(pid,MAPSEL.id,t.value);};
+      $('#mapside').oninput=e=>{
+        if(e.target.matches('textarea[data-nd=note]')){
+          const v=e.target.value, h=$('#plnote'); setNote({id:pid},v); h.value=v; h.parentElement.classList.toggle('hidden',!v.trim()); return;}const t=e.target.closest('textarea[data-nd=cmt]');if(t&&MAPSEL&&MAPSEL.kind==='node') setCm(pid,MAPSEL.id,t.value);};
     }
   }catch(err){box.innerHTML=`<p class="hint">${esc(err.message||err)}</p>`;}
 }
@@ -1958,7 +1996,7 @@ document.addEventListener('keydown',e=>{
 });
 // клик мимо панели закрывает её (клики по карте разбирает сама карта)
 document.addEventListener('pointerdown',e=>{
-  if(TAB==='pl'&&MAPSEL&&PLSEL!=null&&!e.target.closest('#mapside,.mapwrap,.modal,.xpop')){MAPSEL=null;showSel(Number(PLSEL));}
+  if(TAB==='pl'&&MAPSEL&&PLSEL!=null&&!e.target.closest('#mapside,.mapwrap,.plrow,.modal,.xpop')){MAPSEL=null;showSel(Number(PLSEL));}
 });
 
 let plResize=null;
