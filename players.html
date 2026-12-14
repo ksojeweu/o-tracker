@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>o-tracker — Игроки</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header>
+  <nav><button id="t-level">Уровень</button><button id="t-pl" class="on">Игроки</button></nav>
+  <div id="status"></div>
+  <span class="seg">
+    <button type="button" data-rec="gl" title="рекорды: Global Demonlist">GL</button>
+    <button type="button" data-rec="pc" title="рекорды: Pointercrate">PC</button>
+    <button type="button" id="f-22" class="on" title="только видео, залитые после выхода 2.2">2.2+</button></span>
+  <button class="pri" id="btn-load">Обновить</button>
+  <button id="btn-sync" title="Синхронизация с GitHub" aria-label="GitHub"><i></i></button>
+</header>
+<main>
+  <section id="tab-pl"></section>
+</main>
+<!-- поля, которые читает общая кнопка «Обновить»: значения подставляются из сохранённых настроек -->
+<div hidden><input id="f-ver" type="checkbox" checked><input id="f-target" type="hidden"><input id="f-top" type="hidden"><input id="f-bottom" type="hidden"></div>
+<div id="pop" class="hidden"></div>
+<div id="lvlpick" class="hidden"><input id="lvlq" type="search" placeholder="название или номер" autocomplete="off">
+  <div id="lvllist"></div><p class="hint" id="lvlhint"></p></div>
+<div id="pfmenu" class="hidden"></div>
+<div id="sync-modal" class="modal hidden"><div class="box">
+  <h3>Синхронизация мнений через GitHub</h3>
+  <p class="hint">Мнения хранятся в файле в репозитории — <b>обязательно приватном и отдельном от сайта</b>: сам сайт открыт всем, у кого есть ссылка. Без синхронизации мнения живут только в этом браузере. Все, у кого есть доступ к репозиторию и свой токен, работают с одними данными: правки сливаются по игрокам, побеждает более свежая.</p>
+  <label>Репозиторий (владелец/имя)<input id="s-repo" type="text" placeholder="user/pc-opinions" autocomplete="off"></label>
+  <label>Токен GitHub <span id="s-tokhint"></span><span id="s-token-slot"></span></label>
+  <div id="s-who" class="hint"></div>
+  <details><summary>Как получить токен и дать доступ другим</summary><ol>
+    <li>GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.</li>
+    <li>Repository access: Only select repositories → ваш репозиторий. Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+    <li>Другим участникам: в репозитории Settings → Collaborators → Add people. Каждый создаёт свой токен и вводит его у себя. Токен хранится только в его браузере (localStorage) и уходит только на api.github.com.</li>
+    <li>Подпись правок ставится сама: если у каждого свой аккаунт GitHub — это его логин. Если раздаёте несколько токенов со своего аккаунта, положите в репозиторий файл <b>pc_tokens.json</b> вида <code>{"sha256-хеш-токена": "Имя"}</code> — тогда подпись берётся оттуда (хеш: <code>python -c "import hashlib;print(hashlib.sha256(b'ТОКЕН').hexdigest())"</code>).</li>
+    <li>Если fine-grained токен не видит чужой личный репозиторий, возьмите classic-токен со scope <b>repo</b> или переместите репозиторий в организацию.</li>
+  </ol></details>
+  <div id="s-msg" class="hint"></div>
+  <div class="toolbar"><button class="pri" id="s-run">Сохранить и синхронизировать</button><button id="s-close">Закрыть</button></div>
+</div></div>
+
+<script src="backend.js"></script>
+<script src="core.js"></script>
+<script src="players.js"></script>
+</body></html>
