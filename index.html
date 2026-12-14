@@ -190,7 +190,8 @@ td.n{text-align:center;white-space:nowrap}
 #mapside:empty+.vdiv{display:none}
 .vdiv.side{position:absolute;z-index:12;top:0;bottom:0;right:min(var(--psw,360px),calc(100% - 7px))}
 #mapside .pcard{margin:0}
-#mapside .x{float:right;padding:0 8px}
+#mapside .sidetop{display:flex;align-items:center;margin-bottom:6px}
+#mapside .sidetop .ibtn{width:26px;height:26px}
 @media(max-width:760px){.cols{grid-template-columns:1fr;grid-template-rows:35% minmax(0,1fr)}.cols>.vdiv{display:none}.plrow{flex-wrap:wrap}}
 #plist{max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .pi{padding:6px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line)}
@@ -308,7 +309,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .yl.flash{background:color-mix(in srgb,var(--acc) 16%,transparent)}
 .hmain b{font-size:14px}
 .hrow.off .hmain>:not(.acts){opacity:.4;text-decoration:line-through}
-.hmain .acts{margin-left:auto;display:flex;align-items:center;gap:2px}
+.hmain .acts{margin-left:auto;margin-right:-5px;display:flex;align-items:center;gap:4px}
 .hrow .tick{width:22px;height:22px;padding:0;margin:0}
 .hmore{display:none;padding:0 0 8px 8px;color:var(--mut)}
 .hrow.open .hmore{display:block}
@@ -332,7 +333,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .okm{color:#2a9d4a;font-weight:700}
 .warn{color:var(--warn)}
 .map{position:absolute;inset:0;width:100%;height:100%;background:var(--card);touch-action:none;cursor:grab;user-select:none;display:block}
-.map .mn rect{fill:var(--bg);stroke:var(--line);stroke-width:1.4;cursor:pointer}
+.map .mn rect{fill:color-mix(in srgb,var(--c,var(--bg)) 48%,var(--bg));stroke:color-mix(in srgb,var(--c,var(--line)) 85%,var(--bg));stroke-width:1.4;cursor:pointer}
 .map .mn text{fill:var(--fg);font:12.5px system-ui,sans-serif;pointer-events:none}
 .map .mn text.pc{fill:var(--mut);font-size:11px}
 .map .mn.ext rect{stroke-dasharray:4 3}
@@ -370,7 +371,6 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .ib{width:24px;height:22px;padding:0;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;color:var(--mut)}
 .ib.tick[aria-pressed=true]{color:var(--down);border-color:var(--down);background:var(--downbg)}
 .pp .tick{margin-right:6px}
-.hrow .acts{float:right;display:flex;gap:4px;margin:0 0 4px 8px}
 .vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;font-weight:600}
 .vs-a{text-align:right}
 .pp .vs-sign{width:34px;height:28px;padding:0;font-size:16px;font-weight:700;color:var(--acc)}
@@ -1236,7 +1236,7 @@ function pairPanel(pid,a,b,nm,pre){
     const meta=[list?`<button type="button" class="tl" data-pp="golist" data-id="${id}" title="перейти в список">список</button>`:e.s==='y'&&e.src?esc(e.src):'',
       state].filter(Boolean).join(' · ');
     const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'', meta].filter(Boolean);
-    return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${HOPEN.has(e.id)?' open':''}" data-h="${id}">
+    return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${(HOPEN.get(e.id)??(cur&&!rejected&&!idle))?' open':''}" data-h="${id}">
       <div class="hmain">${srcDate(e,e.d?String(e.d).slice(0,10):'без даты')}
         <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
         <span class="acts"><button type="button" class="tl pr" data-pp="pri" data-id="${id}" data-v="${Math.round(e.pri)}" title="приоритет ${Math.round(e.pri)}: нажмите, чтобы изменить; пустое поле вернёт автоматический">${ic(I_PRI,12)}${Math.round(e.pri)}</button>${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
@@ -1257,7 +1257,7 @@ function pairPanel(pid,a,b,nm,pre){
       <div class="cmp">${opFields([nm(a),nm(b)],pre)}
         <button type="button" data-pp="save" disabled>Сохранить мнение</button></div></details></div>`;
 }
-const HOPEN=new Set();   // у каких мнений в истории открыты подробности
+const HOPEN=new Map();   // что вы сами открыли (true) или закрыли (false); остальное: раскрыто только действующее мнение
 // цифра приоритета превращается в поле ввода прямо в строке
 function editPri(pid,b){
   const id=b.dataset.id, inp=document.createElement('input');
@@ -1289,7 +1289,7 @@ function showList(pid){
   JUMPLIST=null; el.scrollIntoView({block:'center'}); el.classList.add('flash');
 }
 // клик внутри панели пары; done() - что сделать со своим состоянием до перерисовки. true - клик обработан
-function toggleHist(row){const open=row.classList.toggle('open'); open?HOPEN.add(row.dataset.h):HOPEN.delete(row.dataset.h);}
+function toggleHist(row){HOPEN.set(row.dataset.h,row.classList.toggle('open'));}
 // клик по строке мнения (не по кнопке, ссылке и не при выделении текста) раскрывает или сворачивает его - в любой панели, где есть история
 document.addEventListener('click',e=>{
   const r=e.target.closest&&e.target.closest('.hrow'); if(!r||e.target.closest('button,a,input,select,textarea,.xmenu')) return;
@@ -1534,7 +1534,7 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=`8:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`9:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='', FINDOPEN=false;
 let MSEL={pid:0,ids:new Set()};   // уровни, выделенные рамкой внутри одного блока (их можно двигать вместе)
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
@@ -1558,18 +1558,20 @@ function boxOf(ids,P){   // рамка вокруг уровней
   return {x0:x0-ex,x1:x1+ex,y0,y1:y0+H};
 }
 // Сетка: рамка по ширине всегда занимает целое число колонок (PX), поэтому блоки стоят ровными рядами без щелей.
-// Занятость хранится по колонкам: списком отрезков по высоте. Ищем самое высокое свободное место, ближнее к центру.
-function packSpot(occ,x0g,NC,wc,h,floor=Infinity){
+// Занятость хранится по колонкам: списком отрезков по высоте. Из свободных мест берём самое близкое к «верху по центру»:
+// оценка = высота + TILT * отступ от середины. Чем меньше TILT, тем шире расползаются блоки, чем больше - тем уже и выше.
+const TILT=.8;
+function packSpot(occ,x0g,NC,wc,h){
   let best=null;
   for(let c0=0;c0<=NC-wc;c0++){
     const ys=new Set([0]);
     for(let c=c0;c<c0+wc;c++) for(const [,z] of occ.get(c)||[]) ys.add(z+GL);
-    const x=x0g+c0*PX, cx=x+(wc*PX-GL)/2;
+    const x=x0g+c0*PX, cx=x+wc*PX/2;
     for(const y of [...ys].sort((p,q)=>p-q)){
       let ok=true;
       for(let c=c0;c<c0+wc&&ok;c++) for(const [p,z] of occ.get(c)||[]) if(p<y+h+GL-1&&z>y-GL+1){ok=false;break;}
       if(!ok) continue;
-      const sc=(y+h>floor+1?1e9:0)+y*1e4+Math.abs(cx);   // ниже пола треугольника - только если больше некуда
+      const sc=y+TILT*Math.abs(cx);
       if(!best||sc<best.sc) best={x,y,sc};
       break;   // это самое высокое свободное в этих колонках
     }
@@ -1650,21 +1652,20 @@ function mapLayout(pid,nodes,pairs){
     if(moved&&c.ids.some((a,i)=>c.ids.slice(i+1).some(b=>Math.abs(P.get(a).x-P.get(b).x)<MW&&Math.abs(P.get(a).y-P.get(b).y)<MH))){repack=true;break;}
   }
   if(!repack) return {units,comps,P};
-  // Раскладываем всё заново. Блоки идут от сложных к простым (comps уже так отсортированы),
-  // каждый встаёт в самое высокое свободное место: сложное оказывается выше, а дырки занимают следующие блоки
+  // Раскладываем всё заново. Блоки идут от сложных к простым (comps уже так отсортированы):
+  // самый сложный встаёт сверху по центру, следующие - вокруг него и ниже
   P.clear();
   const lay=comps.map(c=>{const L=layBlock(c.units),b=boxOf(c.ids,L);return {c,L,b,w:b.x1-b.x0,h:b.y1-b.y0};});
   const area=lay.reduce((s,o)=>s+(o.w+GL)*(o.h+GL),0);
   const size=o=>({cols:Math.round((o.w+GL)/PX),rows:Math.round((o.h+GL)/STEP)});
   // ширина поля: примерно как у экрана (1.65:1), но если есть очень высокий блок, поле уже, чтобы остальное встало рядом и под ним
   const Ht=Math.max(...lay.map(o=>o.h+GL),Math.sqrt(area/1.65));
-  const NC=Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(1.1*area/Ht/PX)), x0g=-NC*PX/2;
+  let NC=Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(1.1*area/Ht/PX));
+  if(lay.length&&(NC-size(lay[0]).cols)%2) NC++;   // чтобы самый сложный блок встал ровно по центру
+  const x0g=-NC*PX/2;
   const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g+1)/PX);c<=Math.floor((r.x1-1-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
   const set=(o,x,y)=>{for(const [id,q] of o.L) put(id,q.x+x-o.b.x0,q.y+y-o.b.y0); occAdd(boxOf(o.c.ids,P));};
-  // каждый блок встаёт в самое высокое свободное место (ближе к центру)
-  // первыми встают самые большие блоки (они прижимаются к верху в середине), мелкие заполняют места рядом и под ними
-  const bySize=[...lay].sort((a,b)=>size(b).cols*size(b).rows-size(a).cols*size(a).rows||a.c.pos-b.c.pos);
-  for(const o of bySize){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
+  for(const o of lay){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
   return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
@@ -1728,6 +1729,15 @@ function mapSvg(pid){
 }
 // какие уровни сейчас подсвечены: один (открыт уровень) или два (открыто или создаётся мнение)
 const selIds=()=>!MAPSEL||MAPSEL.kind==='player'?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
+// Цвет уровня по месту в топе: [место, [красный, зелёный, синий]]. Наверху топа точки стоят часто,
+// поэтому там цвет меняется быстро, а внизу - медленно.
+const HEAT=[[1,[255,35,35]],[20,[225,45,45]],[50,[170,55,60]],[100,[140,85,90]],[200,[115,115,125]],[500,[85,140,105]],[1200,[40,200,90]]];
+function heat(pos){
+  let i=1; while(i<HEAT.length-1&&pos>HEAT[i][0]) i++;
+  const [p0,c0]=HEAT[i-1], [p1,c1]=HEAT[i];
+  const t=Math.max(0,Math.min(1,Math.log(pos/p0)/Math.log(p1/p0)));   // 0 - у первой точки, 1 - у второй
+  return `rgb(${c0.map((v,k)=>Math.round(v+(c1[k]-v)*t)).join(',')})`;
+}
 function mapDraw(pid){
   const {P,comps,units,nodes,pairs}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
   let ed='', nd='';
@@ -1742,7 +1752,7 @@ function mapDraw(pid){
   for(const [id,pt] of P){
     const n=byId.get(id), sel=hl.includes(id);
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
-    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}" transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
+    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}"${n.pos<1e9?` style="--c:${heat(n.pos)}"`:''} transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
   return ed+nd;
 }
@@ -1834,11 +1844,11 @@ const MAPHELP='Выше — сложнее, равные стоят рядом; 
 let HELPOPEN=false;
 function mapSide(pid){
   if(!MAPSEL||MAPSEL.kind==='draft') return '';
-  const x='<button type="button" class="x" data-nd="close" title="закрыть (Esc)">✕</button>';
+  const x=`<button type="button" class="ibtn big end" data-nd="close" title="закрыть (Esc)">${ic(I_X,16)}</button>`;
   if(MAPSEL.kind==='player') return playerPanel(pid);
-  if(MAPSEL.kind==='node') return x+nodePanel(pid,MAPSEL.id);
-  const back=MAPSEL.back?'<button type="button" data-nd="back">← к игроку</button>':'';
-  return x+back+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
+  if(MAPSEL.kind==='node') return `<div class="sidetop">${x}</div>`+nodePanel(pid,MAPSEL.id);
+  const back=MAPSEL.back?`<button type="button" class="ibtn big" data-nd="back" title="к игроку" aria-label="к игроку">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>`:'';
+  return `<div class="sidetop">${back}${x}</div>`+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
 // выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
 function showSel(pid){
