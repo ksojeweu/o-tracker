@@ -313,6 +313,9 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .hrow .tick{width:22px;height:22px;padding:0;margin:0}
 .hmore{display:none;padding:0 0 8px 8px;color:var(--mut)}
 .hrow.open .hmore{display:block}
+.which{display:flex;align-items:center;gap:4px;margin-top:6px}
+.pp .which button{padding:1px 8px;font-size:12px}
+.pp .which button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
 .pp .vsnow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-weight:600;padding:4px 0}
 .vsnow span:last-child{text-align:right}
 .vsnow b{font-size:18px;color:var(--acc)}
@@ -564,8 +567,9 @@ const pgs=v=>v!=null?` (${v}%)`:'';
 const dpos=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return l.pos;const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:1e9;};
 const dname=id=>{const l=DATA&&(id===DATA.target.id?DATA.target:DATA.levels[id]);if(l)return `#${l.pos} ${l.name}`;const c=CAT&&CAT[id];return c?`${c[1]!=null?'#'+c[1]+' ':''}${c[0]}`:'уровень '+id;};
 
-// Два уровня с одним названием (например два Deimos): если у игрока пройдены оба, берём тот, чьё место в топе подходит к словам:
-// «A сложнее B» - A выше B в листе (и ближайший по месту), «равны» - ближайшие по месту. Если подходящего нет, остаётся как нашёл скрипт.
+// Два уровня с одним названием (например два Deimos): если у игрока пройдены оба, берём ближайший по месту к тому,
+// с чем сравнивают. Если у второго уровня нет места в топе - ближайший к остальным уровням из того же видео.
+// Ошиблось - выбор меняется в подробностях мнения (событие k:'dp': «в этом видео под этим названием вот этот уровень»).
 let NAMEIDX=null, NAMEIDXSRC=null;
 function sameName(id){
   if(!CAT) return [id];
@@ -577,24 +581,41 @@ function ownLevels(pid){
   const p=DATA&&(DATA.players||[]).find(p=>String(p.id)===String(pid)); if(p) for(const l of p.levels||[]) s.add(l);
   return s;
 }
-function fixDup(pid,a,b,k,own){
-  const pick=id=>{const c=sameName(id).filter(x=>own.has(x));return c.length>1?c:null;};
-  const ca=pick(a), cb=pick(b);
-  if(!ca&&!cb) return [a,b];
-  const ps=id=>{const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:1e9;};
+const posOf=id=>{const c=CAT&&CAT[id];return c&&c[1]!=null?c[1]:null;};
+const nameKey=id=>String((CAT&&CAT[id]||[''])[0]).trim().toLowerCase();
+// все пройденные игроком уровни с таким же названием (если он один - выбирать не из чего)
+const twins=(pid,id,own=ownLevels(pid))=>{const c=sameName(id).filter(x=>own.has(x));return c.length>1?c:[id];};
+const dpId=(pid,v,id)=>`dp:${pid}:${v}:${nameKey(id)}`;
+// уровень, выбранный вручную для этого видео (или тот же id, если не выбирали)
+function chosen(pid,v,id){const e=EVS[dpId(pid,v,id)];return e&&!e.off&&sameName(id).includes(e.a)?e.a:id;}
+function fixDup(pid,a,b,k,own,ref){
+  const ca=twins(pid,a,own), cb=twins(pid,b,own);
+  if(ca.length<2&&cb.length<2) return [a,b];
+  const same=nameKey(a)===nameKey(b);
   let best=null;
-  for(const x of ca||[a]) for(const y of cb||[b]){
+  for(const x of ca) for(const y of cb){
     if(x===y) continue;
-    if(k==='gt'&&ps(x)>=ps(y)) continue;   // «сложнее» - выше в листе
-    const sc=Math.abs(ps(x)-ps(y)); if(!best||sc<best.sc) best={x,y,sc};
+    const px=posOf(x), py=posOf(y);
+    if(same&&k==='gt'&&(px??1e9)>=(py??1e9)) continue;   // «Deimos сложнее Deimos»: сложный тот, что выше
+    // расстояние по топу; если у одного места нет, меряем от второго до «соседей по видео»
+    const sc=px!=null&&py!=null?Math.abs(px-py):ref!=null?Math.abs((px??py??1e9)-ref):(px??py??1e9);
+    if(!best||sc<best.sc) best={x,y,sc};
   }
   return best?[best.x,best.y]:[a,b];
 }
 function ytEvs(pid){   // мнения из описаний видео -> виртуальные события
-  const rows=(YT&&YT.by.get(String(pid)))||[], own=ownLevels(pid);
+  const rows=(YT&&YT.by.get(String(pid)))||[], own=ownLevels(pid), near=new Map();
+  for(const r of rows){   // места «однозначных» уровней каждого видео
+    let l=near.get(r.video); if(!l) near.set(r.video,l=[]);
+    for(const id of [r.level_id,r.other_id,r.video_level]) if(id!=null&&posOf(id)!=null&&twins(pid,id,own).length<2) l.push(posOf(id));
+  }
+  for(const l of near.values()) l.sort((x,y)=>x-y);
+  const mid=v=>{const l=near.get(v);return l&&l.length?l[l.length>>1]:null;};   // медиана - «середина» списка
   return rows.filter(r=>r.verdict==='harder'||r.verdict==='equal').map(r=>{const k=r.verdict==='equal'?'eq':'gt';
-    const [la,lb]=fixDup(pid,r.level_id,r.other_id,k,own);
-    return {id:`y:${pid}:${String(r.video||'').slice(-11)}:${la}:${lb}:${k}`,
+    const v=String(r.video||'').slice(-11);
+    let [la,lb]=fixDup(pid,r.level_id,r.other_id,k,own,mid(r.video));
+    const ha=chosen(pid,v,la), hb=chosen(pid,v,lb); if(ha!==hb){la=ha;lb=hb;}
+    return {id:`y:${pid}:${v}:${la}:${lb}:${k}`,
       p:pid,k,a:la,b:lb,d:r.date,s:'y',v:/^[\w-]{11}$/.test(r.video||'')?'https://youtu.be/'+r.video:r.video,vl:r.video_level,x:r.text,src:r.source,virtual:true,t:0,_t:0};});
 }
 /* ---------- отключение списков из YouTube ---------- */
@@ -713,8 +734,16 @@ function model(pid){
   let m=MODEL.get(pid); if(m) return m;
   const evs=[], have=new Set();
   const yt=ytEvs(pid), banned=new Set(yt.filter(e=>bannedList(pid,e)).map(e=>e.id));
-  for(const e of Object.values(EVS)) if(!e.del&&e.p===pid&&(e.ok||!banned.has(e.id))){evs.push(e);have.add(e.id);}
-  for(const e of yt) if(!have.has(e.id)&&!banned.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
+  const sameOp=e=>`${vidOf(e)}|${nameKey(e.a)}|${nameKey(e.b)}|${e.k}`;   // одна и та же фраза из одного видео
+  for(let e of Object.values(EVS)) if(!e.del&&e.p===pid&&(e.ok||!banned.has(e.id))){
+    have.add(e.id);
+    if(e.s==='y'&&e.v&&(e.k==='gt'||e.k==='eq')){
+      const a=chosen(pid,vidOf(e),e.a), b=chosen(pid,vidOf(e),e.b); if(a!==b) e={...e,a,b};
+      if(CAT) have.add(sameOp(e));
+    }
+    evs.push(e);
+  }
+  for(const e of yt) if(!have.has(e.id)&&!(CAT&&have.has(sameOp(e)))&&!banned.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
   const range={min:Infinity,max:-Infinity};   // самое старое и самое новое мнение игрока из YouTube
   for(const e of evs) if(e.s==='y'&&isRel(e)){const t=Date.parse(e.d); if(t){range.min=Math.min(range.min,t);range.max=Math.max(range.max,t);}}
   const pairs=new Map(), latest=(cur,e)=>!cur||(e._t||0)>(cur._t||0)?e:cur, cmE=new Map(), rmE=new Map(), exE=new Map(), dtE=new Map();
@@ -1236,6 +1265,10 @@ function pairPanel(pid,a,b,nm,pre){
     const meta=[list?`<button type="button" class="tl" data-pp="golist" data-id="${id}" title="перейти в список">список</button>`:e.s==='y'&&e.src?esc(e.src):'',
       state].filter(Boolean).join(' · ');
     const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'', meta].filter(Boolean);
+    const which=['a','b'].map(side=>{
+      const id2=e[side], c=twins(pid,id2).filter(x=>x!==e[side==='a'?'b':'a']); if(c.length<2) return '';
+      return `<div class="which"><span>${esc((CAT[id2]||[''])[0])}:</span>${c.sort((x,y)=>(posOf(x)??1e9)-(posOf(y)??1e9)).map(x=>`<button type="button" data-pp="which" data-id="${id}" data-side="${side}" data-v="${x}" aria-pressed="${x===id2}" title="это мнение про этот уровень">${posOf(x)!=null?'#'+posOf(x):'без места'}</button>`).join('')}</div>`;
+    }).join('');
     return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${(HOPEN.get(e.id)??(cur&&!rejected&&!idle))?' open':''}" data-h="${id}">
       <div class="hmain">${srcDate(e,e.d?String(e.d).slice(0,10):'без даты')}
         <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
@@ -1245,7 +1278,7 @@ function pairPanel(pid,a,b,nm,pre){
           <button type="button" data-pp="off" data-id="${id}">${e.off?'вернуть мнение':'отозвать мнение'}</button>
           <button type="button" data-pp="nolist" data-id="${id}">${off?'включить список':'отключить список'}</button></span>`:''}</span>
         <button type="button" class="ibtn" data-pp="more" data-id="${id}" title="подробности">⋯</button></span></div>
-      <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}</div></div>`;}).join('')
+      <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}${which}</div></div>`;}).join('')
     ||'<div class="empty">прямых мнений нет</div>';
   const r=relCore(G,b,a), now=r==='eq'?'=':r==='up'?'>':r==='down'?'<':'?';
   const warn=g&&g.bad?'противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'мнения расходятся':'';
@@ -1310,7 +1343,14 @@ function ppClick(e,done){
     addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
-    if(act==='nolist') setListOff(pid,vidOf(ev),!listOff(pid,vidOf(ev)));
+    if(act==='which'){
+      const side=b.dataset.side, old=ev[side], nu=+b.dataset.v; if(nu===old) return true;
+      // мнение переезжает на другую пару уровней - открытая панель переезжает вместе с ним
+      if(MAPSEL&&MAPSEL.kind==='edge') MAPSEL={kind:'edge',a:MAPSEL.a===old?nu:MAPSEL.a,b:MAPSEL.b===old?nu:MAPSEL.b};
+      if(ev.s==='y'&&ev.v) putEv({id:dpId(pid,vidOf(ev),old),p:pid,k:'dp',a:nu,c:vidOf(ev),d:today(),s:'m',off:false});
+      else putEv({...dbCopy(ev),[side]:nu});
+    }
+    else if(act==='nolist') setListOff(pid,vidOf(ev),!listOff(pid,vidOf(ev)));
     else if(act==='golist') goList(pid,vidOf(ev));
     else if(act==='ok') putEv({...dbCopy(ev),ok:!ev.ok}); else if(act==='off') putEv({...dbCopy(ev),off:!ev.off});
   }
@@ -2131,7 +2171,7 @@ async function renderPlayers(){
     const yt=await ensureYt();
     // кто есть в списке: у кого есть мнения (свои или из YouTube) или заметка
     const all=new Map(), add=pid=>{if(!all.has(pid))all.set(pid,{pid,man:0,yt:0,note:false});return all.get(pid);};
-    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q'&&e.k!=='nl'&&!(e.s==='y'&&!e.ok)) add(String(e.p)).man++;
+    for(const e of Object.values(EVS)) if(!e.off&&e.k!=='q'&&e.k!=='nl'&&e.k!=='dp'&&!(e.s==='y'&&!e.ok)) add(String(e.p)).man++;
     for(const [pid,rows] of yt.by) add(pid).yt=rows.length;
     for(const [pid,t] of Object.entries(OPS.players||{})) if(t) add(pid).note=true;
     const fromApi=r=>Object.entries(r.players||{}).forEach(([id,v])=>{PLINFO[id]={...v,full:true};});
