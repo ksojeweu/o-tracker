@@ -1988,46 +1988,48 @@ function tmLay(pid,tv){
     const nodes=mapNodes(pid).filter(n=>tv.vis.has(n.id));
     const pairs=[...tv.m.pairs.values()].filter(g=>g.eff&&tv.vis.has(g.eff.a)&&tv.vis.has(g.eff.b));
     tv.lay={...mapLayout(pid,nodes,pairs,tv.m),nodes,pairs};
-    tmPlace(pid,tv.info,tv.lay);
+    tmPlace(pid,tv.lay);
   }
   return tv.lay;
 }
-// Постоянные места для блоков в прошлом. Всё решается по итоговой карте, поэтому от шага к шагу не меняется:
-// главный (самый большой) блок стоит сверху по центру, у остальных - своя колонка слева или справа.
-function tmPlace(pid,info,lay){
-  const size=c=>{const b=boxOf(c.ids,layBlock(c.units));return {w:b.x1-b.x0,h:b.y1-b.y0+GL};};
-  const born=c=>Math.min(...c.ids.map(id=>info.vf.get(id)));   // когда блок появился
-  const byAge=(a,b)=>born(a)-born(b)||Math.min(...a.ids)-Math.min(...b.ids);
-  const fin=[...MAPST[pid].comps].filter(c=>c.ids.some(id=>info.vf.has(id)));
-  if(!fin.length) return;
-  const main=fin.reduce((a,c)=>c.ids.length>a.ids.length?c:a), inMain=new Set(main.ids);
-  // колонки по очереди: справа, слева, ещё правее, ещё левее
-  const rest=fin.filter(c=>c!==main).sort(byAge), total=rest.reduce((s,c)=>s+size(c).h,0);
-  const N=2*Math.max(1,Math.min(3,Math.ceil(total/2/Math.max(size(main).h,5*STEP))));
-  const cols=Array.from({length:N},()=>({h:0,w:PX-GL})), home=new Map();
-  for(const c of rest){
-    const i=cols.reduce((best,q,j)=>q.h<cols[best].h?j:best,0), z=size(c);
-    cols[i].h+=z.h; cols[i].w=Math.max(cols[i].w,z.w);
-    for(const id of c.ids) home.set(id,i);
+// Блоки в прошлом стоят там же, где стоят на настоящей карте (MAPST), поэтому конец таймлайна совпадает с «сейчас».
+function tmPlace(pid,lay){
+  const now=MAPST[pid];
+  // набор связей между этими уровнями: если совпал с нынешним, блок уже в окончательном виде
+  const links=(pairs,ids)=>pairs.filter(g=>ids.includes(g.eff.a)&&ids.includes(g.eff.b)).map(g=>verdictOf(g.eff)).sort().join();
+  const parts=new Map();   // нынешний блок -> его куски в прошлом
+  for(const c of lay.comps){
+    const f=now.comps.find(f=>f.ids.includes(c.ids[0]));
+    if(!parts.has(f)) parts.set(f,[]);
+    parts.get(f).push(c);
   }
-  const half=size(main).w/2, edge=[half,half];   // [правый край, левый край]
-  cols.forEach((q,i)=>{const side=i%2; q.x=(side?-1:1)*(edge[side]+GL+q.w/2); edge[side]+=GL+q.w; q.y=null;});
-  // главная часть - та, где самый ранний уровень главного блока
-  const core=main.ids.filter(id=>info.vf.has(id)).sort((a,b)=>info.vf.get(a)-info.vf.get(b)||a-b)[0];
-  const top=-MH/2-PAD;
-  const move=(c,cx,y)=>{
-    const b=boxOf(c.ids,lay.P), dx=cx-(b.x0+b.x1)/2, dy=y-b.y0;
-    for(const id of c.ids){const q=lay.P.get(id); lay.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy,l:q.l+dx,r:q.r+dx});}
-    return y+b.y1-b.y0+GL;
+  const placed=[];
+  const put=(c,x,y)=>{   // левый верхний угол куска; если там занято - опускаем ниже
+    const b=boxOf(c.ids,lay.P), w=b.x1-b.x0, h=b.y1-b.y0;
+    for(let o;(o=placed.find(o=>x<o.x1&&x+w>o.x0&&y<o.y1+GL-1&&y+h+GL-1>o.y0));) y=o.y1+GL;
+    for(const id of c.ids){const q=lay.P.get(id), dx=x-b.x0, dy=y-b.y0; lay.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy,l:q.l+dx,r:q.r+dx});}
+    placed.push(boxOf(c.ids,lay.P));
   };
-  const head=lay.comps.find(c=>c.ids.includes(core));
-  let under=head?move(head,0,top):top+size(main).h;
-  for(const q of cols) q.y=top;
-  // старые блоки выше, новые добавляются снизу и никого не сдвигают
-  for(const c of lay.comps.filter(c=>c!==head).sort(byAge)){
-    if(c.ids.some(id=>inMain.has(id))){under=move(c,0,under); continue;}   // будущая часть главного - под ним
-    const q=cols[home.get(Math.min(...c.ids))??0];
-    q.y=move(c,q.x,q.y);
+  // сначала готовые блоки (копия настоящих координат), потом неполные, сверху вниз
+  const rest=[];
+  for(const [f,list] of parts){
+    const c=list[0];
+    if(list.length===1&&c.ids.length===f.ids.length&&links(lay.pairs,c.ids)===links(now.pairs,f.ids)){
+      for(const id of c.ids) lay.P.set(id,{...now.P.get(id)});
+      placed.push(boxOf(c.ids,lay.P));
+    }else rest.push({list,F:boxOf(f.ids,now.P)});
+  }
+  for(const {list,F} of rest.sort((a,b)=>a.F.y0-b.F.y0||a.F.x0-b.F.x0)){
+    // куски укладываем внутри рамки будущего блока: в ряд, а что не влезло - ниже
+    const size=c=>{const b=boxOf(c.ids,lay.P);return {w:b.x1-b.x0,h:b.y1-b.y0,cols:Math.round((b.x1-b.x0+GL)/PX)};};
+    const NC=Math.max(Math.round((F.x1-F.x0+GL)/PX),...list.map(c=>size(c).cols)), mid=(F.x0+F.x1)/2, occ=new Map();
+    for(const c of list){
+      const z=size(c);
+      if(list.length===1){put(c,mid-z.w/2,F.y0); continue;}
+      const at=packSpot(occ,-NC*PX/2,NC,z.cols,z.h), c0=Math.round((at.x+NC*PX/2)/PX);
+      for(let i=c0;i<c0+z.cols;i++){if(!occ.has(i)) occ.set(i,[]); occ.get(i).push([at.y,at.y+z.h]);}
+      put(c,mid+at.x,F.y0+at.y);
+    }
   }
 }
 // плавный переезд уровней со старых мест на новые; рамки и линии проявляются
