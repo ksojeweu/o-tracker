@@ -136,8 +136,19 @@ td.n{text-align:center;white-space:nowrap}
 .newop .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:4px;margin:0 0 6px}
 .newop .vs .fld{flex:none}
 .newop select{flex:1;width:0;min-width:0;height:28px;padding:0 4px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;text-overflow:ellipsis}
-.newop [data-pp=save]{margin-top:4px}
-.newop:not(.touched) .need{border-color:var(--line)!important;outline:0!important}
+.newop [data-pp=save],.newls [data-pp=save]{margin-top:4px}
+.pp.newls{border:0;background:none;margin:0;padding:8px 0 4px}
+.newls .hint{margin:0 0 6px}
+.newls select{height:28px;padding:0 4px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;text-overflow:ellipsis}
+.lrow{display:flex;align-items:center;gap:6px;margin:4px 0}
+.lrow select{flex:1;min-width:0}
+.lrow .lsn{flex:none;width:18px;text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+.ntabs{display:flex;margin:6px 0 2px}
+.ntabs button{flex:1;padding:4px 10px;border-radius:0}
+.ntabs button:first-child{border-radius:4px 0 0 4px}
+.ntabs button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.ntabs button.on{color:var(--acc);border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.newls:not(.touched) .need,.newop:not(.touched) .need{border-color:var(--line)!important;outline:0!important}
 .yl{padding:4px 0 6px;border-bottom:1px solid var(--line)}
 .yl header{display:flex;align-items:center;gap:4px;min-height:22px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
 .yl ol{list-style:none;margin:0;padding:0}
@@ -332,8 +343,6 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .newico svg:last-child,.pair details[open] .newico svg:first-child,.sblock:not(.folded) .newico svg:first-child{display:none}
 .pair details[open] .newico svg:last-child,.sblock:not(.folded) .newico svg:last-child{display:block}
 .sblock.folded .fold .newico svg{transform:none}
-.lsrow{display:flex;align-items:center;gap:6px;margin:6px 0}
-.lsrow select{flex:1;min-width:0}
 .pp .lsadd{display:inline-flex;align-items:center;gap:5px;margin:2px 0 6px;padding:2px 8px;font-size:12px}
 .pair .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 6px}
 .pair .vs-a,.pair .vs-b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -371,6 +380,15 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .ar.bad path{fill:var(--warn)}
 .pwarn.mix{color:color-mix(in srgb,var(--up) 75%,var(--mut))}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
+.map .me.sel.bad .ln{stroke:var(--warn)}
+.map .me.cyc .ln{stroke:var(--acc);stroke-width:4.2}
+.map .ar.cyc path{fill:var(--acc)}
+.cycbox{margin:0 0 10px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.cycbox b{color:var(--warn)}
+.cycbox p{margin:2px 0 4px;font-size:12px;color:var(--mut)}
+.cycbox ol{margin:0;padding-left:20px}
+.cycbox li{padding:1px 0}
+.cycbox li.bad{list-style:none;margin-left:-20px;color:var(--warn)}
 .map .me.ghost{opacity:.45}
 .map .me.ghost:hover{opacity:1}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
@@ -1265,9 +1283,9 @@ function checkForm(root){
   const na=root.querySelector('.na'), nb=root.querySelector('.nb'), needA=!!na&&!na.value, needB=!!nb&&(!nb.value||nb.value===na.value);
   if(na){na.classList.toggle('need',needA); nb.classList.toggle('need',needB);}
   const bad=needRel||needA||needB||!o.date||!o.from||needText;
-  const ids=root.querySelector('.lsrow')?formIds(root):[];
-  let badRow=false;
-  root.querySelectorAll('.lsrow .nx').forEach((x,i)=>{const id=ids[i+2], wrong=!id||ids.indexOf(id)!==i+2; x.classList.toggle('need',wrong); badRow||=wrong;});
+  let badRow=false;   // список: каждый уровень выбран и не повторяется
+  const lv=[...root.querySelectorAll('.lsl .lv')], vals=lv.map(x=>x.value);
+  lv.forEach((x,i)=>{const wrong=!x.value||vals.indexOf(x.value)!==i; x.classList.toggle('need',wrong); badRow||=wrong;});
   root.querySelector('[data-pp=save]').disabled=bad||badRow;
   return !(bad||badRow);
 }
@@ -1331,7 +1349,7 @@ function pairPanel(pid,a,b,nm,pre){
     ${warn?`<div class="pwarn${!g.bad&&!g.newer?' mix':''}">${warn}</div>`:''}
     <div class="shead"><span>История</span><em>${all.length}</em></div>${hist}
     <details class="pnew"${pre?' open':''}><summary class="shead">${NEWICO}<span>Новое мнение</span></summary>
-      <div class="cmp">${opFields([nm(a),nm(b)],pre,lsBlock(pid))}
+      <div class="cmp">${opFields([nm(a),nm(b)],pre)}
         <button type="button" data-pp="save" disabled>Сохранить мнение</button></div></details></div>`;
 }
 const NEWICO=`<span class="newico">${ic('M8 3v10M3 8h10',12)}${ic('M4 6l4 4 4-4',12)}</span>`;
@@ -1384,14 +1402,14 @@ function ppClick(e,done){
     if(!checkForm(root)) return true;
     const o=readForm(root);
     done&&done();
-    if(own) NEWOP=null;
-    const rows=[...root.querySelectorAll('.lsrow')];
-    if(!rows.length) addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
-    else{
-      const ids=formIds(root), ls=uid();
-      putEvs([o.rel,...rows.map(r=>r.querySelector('.prel').value)].map((rel,i)=>{const x=ids[i], y=ids[i+1];
-        return {...newStmt(pid,rel==='eq'?'eq':'gt',rel==='ba'?y:x,rel==='ba'?x:y,o),ls};}));
+    if(root.classList.contains('newls')){   // список: каждый уровень сложнее следующего
+      NEWLS=null;
+      const ids=[...root.querySelectorAll('.lsl .lv')].map(x=>+x.value), ls=uid();
+      putEvs(ids.slice(1).map((y,i)=>({...newStmt(pid,'gt',ids[i],y,o),ls})));
+      return true;
     }
+    if(own) NEWOP=null;
+    addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
     if(act==='which'){
@@ -1810,7 +1828,8 @@ function detour(a,b,x1,y1,x2,y2,P,lanes){
 function edgeSvg(e,g,P,lanes={v:[],h:[]}){
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un'),e.s==='y'?'auto':'hand'];   // цвет - подтверждено или нет, вид линии - источник: сплошная ручное, пунктир авто
   if(g.bad) cls.push('bad');
-  else if(g.changed&&!e.ok) cls.push('mix');   // конфликт: про пару говорили разное, галочки ещё нет
+  else if(g.changed&&!e.ok) cls.push('mix');
+  if(CYCK.has(pkey(e.a,e.b))) cls.push('cyc');   // звено цепочки, с которой спорит выбранная оранжевая линия   // конфликт: про пару говорили разное, галочки ещё нет
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
   if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
@@ -1823,7 +1842,7 @@ function edgeSvg(e,g,P,lanes={v:[],h:[]}){
     else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x,xd=D.x;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
   const lab=[e.c?'💬':'',e.ok?'✓':''].join('');
-  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${cls.includes('bad')?'bad':cls.includes('mix')?'mix':e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
+  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${cls.includes('bad')?'bad':cls.includes('cyc')?'cyc':cls.includes('mix')?'mix':e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Проигравшие мнения пары: по одной бледной дуге на каждый другой вариант (> < =), взятый из самого сильного мнения.
 // Дуги расходятся в разные стороны от действующей линии. Отозванные не показываем.
@@ -1861,14 +1880,14 @@ function mapReduce(vis,P){
     reach.set(id,r);
   }
   const picked=e=>MAPSEL&&(MAPSEL.kind==='node'?(e.a===MAPSEL.id||e.b===MAPSEL.id):pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b));
-  return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||g.bad||picked(g.eff));
+  return vis.filter(g=>!implied.has(g)||g.eff.ok||g.eff.c||g.changed||g.bad||picked(g.eff)||CYCK.has(pkey(g.eff.a,g.eff.b)));
 }
 function mapSvg(pid){
   const nodes=mapNodes(pid), ids=new Set(nodes.map(n=>n.id)), m=model(pid);
   const pairs=[...m.pairs.values()].filter(g=>g.eff&&ids.has(g.eff.a)&&ids.has(g.eff.b));
   MAPST[pid]={...mapLayout(pid,nodes,pairs),nodes,pairs};
   savePos(pid);
-  return `<defs>${['ok','un','yt','mix','bad'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
+  return `<defs>${['ok','un','yt','mix','bad','cyc'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
 }
 // какие уровни сейчас подсвечены: один (открыт уровень) или два (открыто или создаётся мнение)
 const selIds=()=>!MAPSEL||MAPSEL.kind==='player'?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
@@ -1885,6 +1904,8 @@ function mapDraw(pid){
   const {P,comps,units,nodes,pairs}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
   let ed='', nd='';
   const hl=selIds();
+  const cyc=MAPSEL&&MAPSEL.kind==='edge'?cycleOf(pid,MAPSEL.a,MAPSEL.b):null;
+  CYCK=new Set(cyc?cyc.path.map(x=>pkey(x.a,x.b)).filter(k=>k!==pkey(MAPSEL.a,MAPSEL.b)):[]);
   if(MAPMODE==='block') comps.forEach((c,i)=>{const b=boxOf(c.ids,P);ed+=`<rect class="frame${hl.length>1&&c.ids.some(id=>hl.includes(id))?' sel':''}" data-c="${i}" x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" rx="4"/>`;});
   for(const u of units) if(u.ids.length>1){const a=P.get(u.ids[0]),z=P.get(u.ids[u.ids.length-1]);ed+=`<line class="sk" x1="${a.x}" x2="${z.x}" y1="${a.y}" y2="${a.y}"/>`;}
   const vis=mapReduce(pairs,P), lanes={v:[],h:[]};
@@ -1900,7 +1921,33 @@ function mapDraw(pid){
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
     nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}"${n.pos<1e9?` style="--c:${heat(n.pos)}"`:''} transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
-  return ed+nd+(MAPSEL&&MAPSEL.kind==='node'?litStyle(pid,MAPSEL.id,P,pairs):'');
+  return ed+nd+(MAPSEL&&MAPSEL.kind==='node'?litStyle(pid,MAPSEL.id,P,pairs):cyc?cycStyle(cyc):'');
+}
+// Цикл: выбрана оранжевая линия (мнение отвергнуто, потому что ему противоречит цепочка более сильных мнений).
+// Возвращает {e: спорное мнение, path: звенья цепочки} или null.
+let CYCK=new Set();   // пары, лежащие в цепочке выбранного цикла (заполняется в mapDraw)
+function cycleOf(pid,a,b){
+  const m=model(pid), g=m.pairs.get(pkey(a,b));
+  if(!g||!g.bad||!g.eff) return null;
+  const e=g.eff, G=m.all;
+  let path=e.k==='gt'?findPath(G,e.b,e.a,false):(findPath(G,e.a,e.b,true)||findPath(G,e.b,e.a,true));
+  if(!path||!path.length)   // две противоположные галочки на одной паре: спорит само встречное мнение
+    path=g.all.filter(x=>!x.off&&x.ok&&verdictOf(x)!==verdictOf(e));
+  return path.length?{e,path}:null;
+}
+// всё, кроме цикла, гаснет: остаются спорная линия, звенья цепочки и их уровни
+function cycStyle(c){
+  const ids=new Set([c.e.a,c.e.b]); for(const x of c.path){ids.add(x.a);ids.add(x.b);}
+  let css='.map .mn{opacity:.18}.map .me:not(.ghost){opacity:.1}';
+  for(const id of ids) css+=`.map .mn[data-id="${id}"]{opacity:1}`;
+  for(const x of [c.e,...c.path]) css+=`.map .me:not(.ghost)[data-a="${x.a}"][data-b="${x.b}"]{opacity:1}`;
+  return `<style>${css}</style>`;
+}
+function cycBox(pid){
+  if(!MAPSEL||MAPSEL.kind!=='edge') return '';
+  const c=cycleOf(pid,MAPSEL.a,MAPSEL.b); if(!c) return '';
+  const li=e=>`<a href="#" data-nd="edge" data-a="${e.a}" data-b="${e.b}">${esc(relLabel(e,catName))}</a>${e.ok?' ✓':''}`;
+  return `<div class="cycbox"><b>Цикл</b><p>Это мнение не действует: ему противоречит цепочка.</p><ol>${c.path.map(e=>`<li>${li(e)}</li>`).join('')}<li class="bad">${esc(relLabel(c.e,catName))} — спорное мнение</li></ol></div>`;
 }
 // выбран уровень: горят все, кто по цепочке сложнее или легче него, чем дальше тем бледнее; остальное гаснет.
 // Прямые соседи (в том числе по циклу) горят всегда. Стиль рисуется вместе с картой, поэтому переживает перерисовки.
@@ -1961,7 +2008,7 @@ function playerPanel(pid){
     <div class="phead"><b>${esc(info.name||'игрок '+pid)}</b>${links}<button type="button" class="ibtn end" data-nd="close" title="закрыть (Esc)">${ic(I_X)}</button></div>
     <div class="stat"><span>Уровней на карте</span><b>${mapNodes(pid).length}</b></div>
     <textarea class="cm" data-nd="note" rows="1" wrap="off" aria-label="комментарий об игроке" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${esc(getNote({id:pid}))}</textarea>
-    ${sec('new','Новое мнение',null,newOpForm(pid))}
+    ${sec('new','Добавить',null,newTabs(pid))}
     ${sec('lists','Списки',L.n+M.n,M.html+L.html||'<div class="empty">нет</div>',L.allBtn)}
     ${sec('ops','Мнения',ops.length,ops.map(opRow).join('')||'<div class="empty">пока нет</div>')}</div>`;
 }
@@ -1971,25 +2018,37 @@ function toggleFold(b){
   const k=b.dataset.fold; FOLD[k]=b.closest('.sblock').classList.toggle('folded'); b.setAttribute('aria-expanded',!FOLD[k]);
   try{localStorage.setItem('pcFold',JSON.stringify(FOLD));}catch(e){}
 }
-// список: мнение можно продолжить третьим уровнем и дальше, сохраняется цепочкой пар с общей меткой ls
-function lsBlock(pid){
-  const opts=mapNodes(pid).sort((a,b)=>a.pos-b.pos).map(n=>`<option value="${n.id}">${esc(catName(n.id))}</option>`).join('');
-  return `<div class="lsrows"></div><button type="button" class="lsadd" data-ls="add" title="добавить уровень: получится список">${ic('M8 3v10M3 8h10',12)}уровень в список</button>
-    <template><div class="vs lsrow"><div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
-      <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
-      <input type="hidden" class="prel" value="ab"><select class="nx" aria-label="следующий уровень"><option value=""></option>${opts}</select>
-      <button type="button" class="ibtn" data-ls="del" title="убрать из списка">${ic(I_X,12)}</button></div></template>`;
+// Вкладка «Список»: уровни без знаков, всегда от самого сложного к самому лёгкому; сохраняется цепочкой пар «сложнее» с общей меткой ls
+const lvOpts=pid=>mapNodes(pid).sort((a,b)=>a.pos-b.pos).map(n=>`<option value="${n.id}">${esc(catName(n.id))}</option>`).join('');
+const lsRow=(pid,i)=>`<div class="lrow"><span class="lsn">${i}</span><select class="lv" aria-label="уровень ${i}"><option value=""></option>${lvOpts(pid)}</select>
+  <button type="button" class="ibtn" data-ls="del" title="убрать из списка">${ic(I_X,12)}</button></div>`;
+let NEWLS=null, NEWTAB='op';
+function newListForm(pid){
+  return `<div class="pp newls" data-p="${pid}">
+    <p class="hint">Сверху самый сложный, ниже — всё легче.</p>
+    <div class="lsl">${[1,2,3].map(i=>lsRow(pid,i)).join('')}</div>
+    <button type="button" class="lsadd" data-ls="add" title="добавить уровень в конец списка">${ic('M8 3v10M3 8h10',12)}уровень</button>
+    ${opFields()}
+    <button type="button" data-pp="save" disabled>Сохранить список</button></div>`;
 }
+// «Добавить»: две вкладки - одно мнение о паре или целый список
+const newTabs=pid=>`<div class="ntabs" role="tablist"><button type="button" role="tab" data-nt="op" class="${NEWTAB==='op'?'on':''}">Мнение</button><button type="button" role="tab" data-nt="ls" class="${NEWTAB==='ls'?'on':''}">Список</button></div>
+  <div data-npane="op"${NEWTAB==='op'?'':' hidden'}>${newOpForm(pid)}</div><div data-npane="ls"${NEWTAB==='ls'?'':' hidden'}>${newListForm(pid)}</div>`;
 document.addEventListener('click',e=>{
+  const t=e.target.closest&&e.target.closest('button[data-nt]');
+  if(t){
+    NEWTAB=t.dataset.nt; const w=t.closest('.sbody');
+    w.querySelectorAll('[data-nt]').forEach(x=>x.classList.toggle('on',x===t));
+    w.querySelectorAll('[data-npane]').forEach(x=>x.hidden=x.dataset.npane!==NEWTAB);
+    closePops(); return;
+  }
   const b=e.target.closest&&e.target.closest('button[data-ls]'); if(!b) return;
-  const root=b.closest('.pp');
-  if(b.dataset.ls==='add') root.querySelector('.lsrows').appendChild(root.querySelector('template').content.cloneNode(true));
-  else b.closest('.lsrow').remove();
+  const root=b.closest('.pp'), box=root.querySelector('.lsl');
+  if(b.dataset.ls==='add') box.insertAdjacentHTML('beforeend',lsRow(+root.dataset.p,box.children.length+1));
+  else if(box.children.length>2) b.closest('.lrow').remove();   // меньше двух уровней список не бывает
+  box.querySelectorAll('.lsn').forEach((n,i)=>n.textContent=i+1);
   checkForm(root);
 });
-// уровни формы по порядку: два основных и добавленные в список
-const formIds=root=>{const na=root.querySelector('.na');
-  return [...(na?[na.value,root.querySelector('.nb').value]:[root.dataset.a,root.dataset.b]),...[...root.querySelectorAll('.lsrow .nx')].map(x=>x.value)].map(Number);};
 // списки, созданные вручную (для раздела «Списки»)
 function manLists(pid){
   const by=new Map();
@@ -2015,17 +2074,16 @@ function newOpForm(pid){
       <div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
         <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
       <input type="hidden" class="prel" value="ab">${level('nb','второй уровень')}</div>
-    ${lsBlock(pid)}
     ${opFields()}
     <button type="button" data-pp="save" disabled>Сохранить мнение</button></div>`;
 }
 function mountNew(pid){
-  const fresh=$('#mapside .newop'); if(!fresh) return;
-  if(NEWOP&&+NEWOP.dataset.p===pid) fresh.replaceWith(NEWOP); else NEWOP=fresh;
-  checkForm(NEWOP);
+  const fresh=$('#mapside .newop'), list=$('#mapside .newls');
+  if(fresh){ if(NEWOP&&+NEWOP.dataset.p===pid) fresh.replaceWith(NEWOP); else NEWOP=fresh; checkForm(NEWOP); }
+  if(list){ if(NEWLS&&+NEWLS.dataset.p===pid) list.replaceWith(NEWLS); else NEWLS=list; checkForm(NEWLS); }
 }
 // пустые поля подсвечиваем только после того, как форму начали заполнять
-['pointerdown','input'].forEach(ev=>document.addEventListener(ev,e=>e.target.closest&&e.target.closest('.newop')?.classList.add('touched')));
+['pointerdown','input'].forEach(ev=>document.addEventListener(ev,e=>e.target.closest&&e.target.closest('.newop,.newls')?.classList.add('touched')));
 function nodePanel(pid,id){
   const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
   const vu=safeUrl(n.video), rel=[...m.pairs.values()].filter(g=>g.eff&&(g.a===id||g.b===id));
@@ -2046,7 +2104,7 @@ function mapSide(pid){
   if(MAPSEL.kind==='player') return playerPanel(pid);
   const top=`<div class="sidetop"><button type="button" class="ibtn big" data-nd="back" title="перейти на игрока" aria-label="перейти на игрока">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>${x}</div>`;
   if(MAPSEL.kind==='node') return top+nodePanel(pid,MAPSEL.id);
-  return top+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
+  return top+cycBox(pid)+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
 // выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
 function showSel(pid){
