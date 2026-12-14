@@ -127,9 +127,11 @@ td.n{text-align:center;white-space:nowrap}
 .nlpop>div{margin-bottom:4px}
 .mapwrap{flex:1;min-height:0;position:relative}
 .ovl{position:absolute;z-index:10;background:var(--card);border:1px solid var(--line);border-radius:4px}
-.zoom{left:8px;top:8px;display:flex}
+.zoom{right:8px;bottom:8px;display:flex;flex-direction:column}
+.mapwrap:has(#mapside:not(:empty)) .zoom{right:calc(min(var(--psw,360px),100%) + 8px)}
+.map.moving{cursor:grabbing}
 .zoom button,.help summary{min-width:28px;height:28px;padding:0 8px;border:0;border-radius:0;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.zoom button+button{border-left:1px solid var(--line)}
+.zoom button+button{border-top:1px solid var(--line)}
 .zoom button:hover,.help summary:hover{background:var(--unkbg)}
 .help{left:8px;top:44px}
 .help summary{list-style:none}
@@ -1597,9 +1599,9 @@ function bindMap(pid,player){
     const W=svg.clientWidth||900, H=svg.clientHeight||560, B=mapBounds(pid), pad=40;
     if(B){
       const fk=fitView(pid,W,H).k; V.k=Math.max(fk*.9,Math.min(Math.max(2.5,fk),V.k));
-      const cl=(t,lo,hi)=>lo>hi?(lo+hi)/2:Math.max(lo,Math.min(hi,t));   // содержимое меньше окна - держим по центру
-      V.tx=cl(V.tx,W-B.x1*V.k-pad,-B.x0*V.k+pad);
-      V.ty=cl(V.ty,H-B.y1*V.k-pad,-B.y0*V.k+pad);
+      const m=Math.min(W,H)*.3;   // эта часть окна всегда занята картой: двигать можно в любую сторону, но улететь далеко нельзя
+      V.tx=Math.max(m-B.x1*V.k,Math.min(W-m-B.x0*V.k,V.tx));
+      V.ty=Math.max(m-B.y1*V.k,Math.min(H-m-B.y0*V.k,V.ty));
     }
     g.setAttribute('transform',`translate(${V.tx} ${V.ty}) scale(${V.k})`);
   };
@@ -1613,7 +1615,7 @@ function bindMap(pid,player){
     apply();
     if(V.tx!==tx0||V.ty!==ty0) e.preventDefault();   // дошли до края карты - дальше крутится страница
   },{passive:false});
-  let d=null;
+  let d=null, lastPress={key:'',t:0};
   const toMap=e=>{const r=svg.getBoundingClientRect();return {x:(e.clientX-r.left-V.tx)/V.k,y:(e.clientY-r.top-V.ty)/V.k};};
   const nodeAt=(p,skip)=>{for(const [id,n] of st.P) if(id!==skip&&Math.abs(p.x-n.x)<=MW/2+12&&Math.abs(p.y-n.y)<=MH/2+12) return id; return null;};
   const endLink=()=>{svg.classList.remove('linking');g.querySelector('#draft')?.remove();g.querySelector('.port.hot')?.classList.remove('hot');};
@@ -1624,7 +1626,12 @@ function bindMap(pid,player){
     if(port){d={t:'link',id:+n.dataset.id,side:port.dataset.side,to:null};svg.classList.add('linking');}
     else if(n||fr){
       const id=n?+n.dataset.id:null, u=n?st.units.find(u=>u.ids.includes(id)):null, ids=u?u.ids:st.comps[+fr.dataset.c].ids;
-      d={t:'move',node:id,u,ids,sx:e.clientX,sy:e.clientY,moved:false,from:new Map(ids.map(i=>[i,{...st.P.get(i)}]))};
+      const key=n?'n'+id:'f'+fr.dataset.c, now=performance.now(), dbl=lastPress.key===key&&now-lastPress.t<400;
+      lastPress=dbl?{key:'',t:0}:{key,t:now};
+      if(dbl){   // второе нажатие подряд: тянем сам блок
+        d={t:'move',dbl:true,node:id,u,ids,sx:e.clientX,sy:e.clientY,moved:false,from:new Map(ids.map(i=>[i,{...st.P.get(i)}]))};
+        svg.classList.add('moving');
+      }else d={t:'pan',node:id,ed:null,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};   // одно нажатие: двигаем всю карту, клик без сдвига выбирает
     }else d={t:'pan',ed,sx:e.clientX,sy:e.clientY,tx:V.tx,ty:V.ty,moved:false};
     try{svg.setPointerCapture(e.pointerId);}catch(_){}
   });
@@ -1706,19 +1713,20 @@ function bindMap(pid,player){
   };
   const revert=q=>{for(const [id,o] of q.from) st.P.set(id,o);g.innerHTML=mapDraw(pid);};
   svg.addEventListener('pointerup',()=>{
-    if(!d) return; const q=d; d=null; endLink();
+    if(!d) return; const q=d; d=null; endLink(); svg.classList.remove('moving');
     if(q.t==='link'){if(q.to!=null) linkDrop(pid,q.id,q.side,q.to);}
     else if(q.t==='move'&&q.moved){
       UNDO.push({pid,pos:JSON.parse(JSON.stringify(loadPos(pid)))});
       savePos(pid); g.innerHTML=mapDraw(pid); apply();
     }
     else if(!q.moved){
-      if(q.node!=null) nodeClick(pid,q.node);
+      if(q.dbl){}   // двойное нажатие без сдвига: выбор уже был при первом клике
+      else if(q.node!=null) nodeClick(pid,q.node);
       else if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};showSel(pid);}
       else if(MAPSEL){MAPSEL=null;showSel(pid);}
     }
   });
-  const stop=()=>{if(!d||d.t==='pan'){d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
+  const stop=()=>{svg.classList.remove('moving'); if(!d||d.t==='pan'){d=null;return false;} const q=d; d=null; if(q.t==='move') revert(q); else endLink(); return true;};
   svg.addEventListener('pointercancel',stop);
   svg.cancelLink=stop;   // Esc во время протягивания или перемещения
   svg.goTo=q=>{V.k=Math.max(V.k,.9);V.tx=(svg.clientWidth||900)/2-q.x*V.k;V.ty=(svg.clientHeight||560)/2-q.y*V.k;apply();};
@@ -1787,8 +1795,7 @@ async function renderPlayers(){
         <div class="plrow">
           <button id="mz-redo" title="забыть свою расстановку">Разложить заново</button><input type="search" id="mz-find" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">${listBlock(pid)}</div>
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
-          <div class="ovl zoom"><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту">вписать</button></div>
-          <details class="ovl help" ${HELPOPEN?'open':''}><summary title="как пользоваться картой">?</summary><div>${MAPHELP}</div></details>
+          <div class="ovl zoom"><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
           <div class="ovl legend"><span><i class="ok"></i>подтверждено ✓</span><span><i></i>не подтверждено</span><span><i class="yt"></i>из YouTube</span><span><i class="bad"></i>говорили разное</span></div>
           <div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
     }
@@ -1805,7 +1812,7 @@ async function renderPlayers(){
     if(pid!=null){
       $('#plnote').oninput=e=>setNote({id:pid},e.target.value);
       bindMap(pid);
-      const help=box.querySelector('.help'); help.ontoggle=()=>{HELPOPEN=help.open;};
+      
       bindListBlock(box);
       $('#mz-redo').onclick=()=>{
         UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
