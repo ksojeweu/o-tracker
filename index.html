@@ -388,6 +388,39 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .cycbox ol{margin:0;padding-left:20px}
 .cycbox li{padding:1px 0}
 .cycbox li.bad{list-style:none;margin-left:-20px;color:var(--cycle)}
+/* машина времени */
+.mapwrap.tmopen{--tmh:212px}
+.mapwrap.tmopen .map{bottom:var(--tmh);height:auto}
+.mapwrap.tmopen .zoom,.mapwrap.tmopen .legend{bottom:calc(var(--tmh) + 8px)}
+.zoom button.on{background:var(--unkbg);color:var(--acc)}
+.tmdock{left:0;right:0;bottom:0;height:var(--tmh);display:flex;flex-direction:column;border-width:1px 0 0;border-radius:0;background:var(--bg);z-index:12}
+.mapwrap:has(#mapside:not(:empty)) .tmdock{right:min(var(--psw,360px),100%)}
+.tmtop{display:flex;align-items:center;gap:6px;flex:none;padding:5px 8px;border-bottom:1px solid var(--line)}
+.tmtop button{min-width:26px;height:26px;padding:0 7px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:4px;background:none;color:inherit;font:inherit;cursor:pointer}
+.tmtop button:hover{background:var(--unkbg)}.tmtop button.on{border-color:var(--acc);color:var(--acc)}
+.tmtop .sp{flex:1}.tmtop .tmdate{min-width:10ch;margin-left:6px;font-weight:600;font-variant-numeric:tabular-nums}
+.tmtrack{position:relative;flex:none;height:44px;margin:8px 16px 0}
+.tmtrack svg{position:absolute;left:0;top:0;width:100%;height:28px;overflow:visible}
+.tmtrack line{stroke-width:1.5;vector-effect:non-scaling-stroke}
+.tmtrack line.pm{stroke:var(--fg);opacity:.75}.tmtrack line.yr{stroke:var(--line);stroke-width:1}.tmtrack line.md{stroke-width:3.4}
+.tmtrack .tmyr{position:absolute;top:30px;transform:translateX(-50%);font-size:10px;color:var(--mut);pointer-events:none}
+.tmtrack input{position:absolute;left:0;top:0;width:100%;height:28px;margin:0;background:none;cursor:pointer;-webkit-appearance:none;appearance:none}
+.tmtrack input::-webkit-slider-runnable-track{height:28px;background:none}
+.tmtrack input::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:28px;border-radius:0;background:var(--acc)}
+.tmtrack input::-moz-range-track{height:28px;background:none}
+.tmtrack input::-moz-range-thumb{width:3px;height:28px;border:0;border-radius:0;background:var(--acc)}
+#tm-feed{position:relative;flex:1;min-height:0;overflow:auto;padding:2px 8px 6px;font-size:12px}
+.tmev{display:flex;align-items:center;gap:8px;padding:2px 4px;border-radius:3px;color:var(--mut);cursor:pointer}
+.tmev:hover{background:var(--unkbg)}.tmev.done{color:var(--fg)}.tmev.cur{background:var(--unkbg)}
+.tmev i{flex:none;width:8px;height:8px;border-radius:50%}.tmev.ps i{border-radius:1px}
+.tmev time{flex:none;width:9ch;font-variant-numeric:tabular-nums}
+.tmev span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmev b{flex:none;margin-left:auto;color:var(--warn);font-weight:600}
+.map.tm .mn,.map.tm .me,.map.tm .frame{pointer-events:none}
+.map.tm .mn{cursor:default}
+.map .me.mind .ln{stroke-width:4;filter:drop-shadow(0 0 3px var(--warn))}
+@keyframes tmflash{0%{stroke:#fff;stroke-width:5}100%{}}
+.map .mn.tmnew rect,.map .me.tmnew .ln{animation:tmflash 1.4s ease-out}
 .map .me.ghost{opacity:.45}
 .map .me.ghost:hover{opacity:1}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
@@ -782,6 +815,11 @@ function solve(list){
 
 function model(pid){
   let m=MODEL.get(pid); if(m) return m;
+  m=buildModel(pid,null); MODEL.set(pid,m); return m;
+}
+// T - момент времени (мс) для «машины времени»: мнения позже T и мнения об ещё не пройденных к T уровнях не учитываются
+// (свежесть мнений из YouTube и приоритеты тоже считаются только по тому, что было к T). null - сейчас.
+function buildModel(pid,T){
   const evs=[], have=new Set();
   const yt=ytEvs(pid), banned=new Set(yt.filter(e=>bannedList(pid,e)).map(e=>e.id));
   const sameOp=e=>`${vidOf(e)}|${nameKey(e.a)}|${nameKey(e.b)}|${e.k}`;   // одна и та же фраза из одного видео
@@ -794,6 +832,10 @@ function model(pid){
     evs.push(e);
   }
   for(const e of yt) if(!have.has(e.id)&&!(CAT&&have.has(sameOp(e)))&&!banned.has(e.id)) evs.push(e);   // принятое (подтверждённое/отозванное) мнение заменяет виртуальное
+  if(T!=null){   // машина времени: оставляем только мнения, которые уже были и об уже пройденных уровнях
+    const vf=tmInfo(pid).vf;
+    for(let i=evs.length;i--;){const e=evs[i]; if(!isRel(e)) continue; const t=Date.parse(e.d); if(!(t<=T&&vf.get(e.a)<=T&&vf.get(e.b)<=T)) evs.splice(i,1);}
+  }
   const range={min:Infinity,max:-Infinity};   // самое старое и самое новое мнение игрока из YouTube
   for(const e of evs) if(e.s==='y'&&isRel(e)){const t=Date.parse(e.d); if(t){range.min=Math.min(range.min,t);range.max=Math.max(range.max,t);}}
   const pairs=new Map(), latest=(cur,e)=>!cur||(e._t||0)>(cur._t||0)?e:cur, cmE=new Map(), rmE=new Map(), exE=new Map(), dtE=new Map();
@@ -823,7 +865,7 @@ function model(pid){
   const all=solve(eff), ok=solve(eff.filter(e=>e.ok));
   for(const g of pairs.values()) g.bad=!!g.eff&&(g.twoOk||all.rejected.has(g.eff.id));
   const dt=new Map(); for(const [l,e] of dtE) if(!e.off) dt.set(l,e.d);
-  m={pairs,cmt,rm,ex,dt,all,ok}; MODEL.set(pid,m); return m;
+  return {pairs,cmt,rm,ex,dt,all,ok};
 }
 // отношение уровня L к уровню T по графу: 'up' - L сложнее, 'down' - легче, 'eq' - равны, null - неизвестно
 function relCore(G,T,L){
@@ -1900,26 +1942,199 @@ function heat(pos){
   const t=Math.max(0,Math.min(1,Math.log(pos/p0)/Math.log(p1/p0)));   // 0 - у первой точки, 1 - у второй
   return `rgb(${c0.map((v,k)=>Math.round(v+(c1[k]-v)*t)).join(',')})`;
 }
+/* ---------- машина времени ---------- */
+// Раскладка карты считается по итоговому состоянию (она не прыгает), а на момент T показывается только то, что уже было:
+// уровни, пройденные к T, и мнения с датой не позже T. Всё, что нужно для этого, зависит только от того, сколько событий
+// (прохождений и мнений) уже наступило, поэтому карту перерисовываем лишь тогда, когда это число меняется.
+const TMS={}, TMI=new Map(), TMC=new Map();
+let TMOPEN=false, TMRAF=0, TMN=Date.now();   // TMN - «сейчас» для ползунка
+const TMBASE=40000, TMSPEED=[.5,1,2,4,8];    // вся история игрока проигрывается за TMBASE мс при скорости ×1
+const I_PAUSE='M5.5 3v10M10.5 3v10', I_PREV='M4 3v10M12.5 3L6.5 8l6 5z', I_NEXT='M12 3v10M3.5 3l6 5-6 5z';
+const tmOf=pid=>TMS[pid]||(TMS[pid]={t:null,speed:1,play:false,keys:null,fresh:null,uiIdx:-2});
+const tmActive=pid=>TMOPEN&&!!TMS[pid]&&TMS[pid].t!=null;
+const tmFmt=t=>{const d=new Date(t);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();};
+const srcColor=e=>(FROM[e.s==='y'?'ytd':e.from]||[0,'#9a9aa3'])[1];
+// число событий со временем не больше T
+function tmCount(evs,T){let lo=0,hi=evs.length;while(lo<hi){const mid=(lo+hi)>>1;if(evs[mid].t<=T)lo=mid+1;else hi=mid;}return lo;}
+// Когда что появляется. Уровень виден с даты прохождения (своя дата важнее даты видео); нет даты - с первого мнения о нём,
+// но не раньше, чем пройден второй уровень этого мнения; нет ни даты, ни мнений - в прошлом не показывается.
+function tmInfo(pid){
+  const m=model(pid), c=TMI.get(pid); if(c&&c.m===m) return c;
+  const nodes=mapNodes(pid), ids=new Set(nodes.map(n=>n.id)), pass=new Map(), first=new Map(), ops=[];
+  for(const n of nodes){const t=Date.parse(m.dt.get(n.id)||(PLVD[pid]||{})[n.id]||''); if(t) pass.set(n.id,t);}
+  for(const g of m.pairs.values()){
+    if(!ids.has(g.a)||!ids.has(g.b)) continue;
+    for(const e of g.all){
+      if(e.off) continue;
+      const t=Date.parse(e.d); if(!t) continue;
+      ops.push({t,e,g});
+      for(const [x,y] of [[g.a,g.b],[g.b,g.a]]) if(!pass.has(x)){const v=Math.max(t,pass.get(y)||0); if(!(first.get(x)<=v)) first.set(x,v);}
+    }
+  }
+  const vf=new Map();   // уровень -> с какого момента виден
+  for(const n of nodes){const t=pass.has(n.id)?pass.get(n.id):first.get(n.id); if(t!=null) vf.set(n.id,t);}
+  const byPair=new Map();
+  for(const o of ops){const k=pkey(o.g.a,o.g.b); if(!byPair.has(k)) byPair.set(k,[]); byPair.get(k).push(o);}
+  for(const l of byPair.values()){l.sort((x,y)=>x.t-y.t||(x.e.t||0)-(y.e.t||0)); l.forEach((o,i)=>{o.mind=i>0&&verdictOf(l[i-1].e)!==verdictOf(o.e);});}   // передумал: сказал не то, что в прошлый раз
+  const evs=[];
+  for(const [id,t] of pass) evs.push({t,at:t,k:'pass',id});
+  for(const o of ops) evs.push({t:Math.max(o.t,vf.get(o.g.a),vf.get(o.g.b)),at:o.t,k:'op',e:o.e,mind:o.mind});
+  evs.sort((x,y)=>x.t-y.t||(x.k==='pass'?0:1)-(y.k==='pass'?0:1));
+  const r={m,vf,evs,t0:evs.length?evs[0].t:null}; TMI.set(pid,r); return r;
+}
+// что видно на выбранный момент (или null, если машина времени выключена или стоит на «сейчас»)
+function tmView(pid){
+  if(!tmActive(pid)) return null;
+  const info=tmInfo(pid), S=tmOf(pid), idx=tmCount(info.evs,S.t);
+  const c=TMC.get(pid); if(c&&c.info===info&&c.idx===idx) return c;
+  const Te=idx?info.evs[idx-1].t:-8e15, m=buildModel(pid,Te), vis=new Set(), mind=new Set();
+  for(const [id,t] of info.vf) if(t<=Te) vis.add(id);
+  for(const [k,g] of m.pairs){const l=g.all.filter(e=>!e.off); if(l.length>1&&verdictOf(l[0])!==verdictOf(l[1])) mind.add(k);}
+  const v={info,idx,Te,m,vis,mind}; TMC.set(pid,v); return v;
+}
+const tmKeys=tv=>({n:new Set(tv.vis),e:new Set([...tv.m.pairs].filter(([k,g])=>g.eff&&tv.vis.has(g.eff.a)&&tv.vis.has(g.eff.b)).map(([k,g])=>k+'|'+verdictOf(g.eff)))});
+function tmRender(pid){
+  const svg=$('#mapsvg'); if(!svg) return;
+  const S=tmOf(pid), tv=tmView(pid);
+  S.fresh=null;
+  if(tv){   // что появилось с прошлого раза - мигает (если сразу много, не мигаем)
+    const k=tmKeys(tv);
+    if(S.keys){const fn=[...k.n].filter(x=>!S.keys.n.has(x)), fe=[...k.e].filter(x=>!S.keys.e.has(x)); if(fn.length+fe.length<=12) S.fresh={n:new Set(fn),e:new Set(fe)};}
+    S.keys=k;
+  }else S.keys=null;
+  svg.classList.toggle('tm',!!tv);
+  $('#mapg').innerHTML=mapDraw(pid);
+  tmUi(pid);
+}
+function tmSet(pid,t){
+  const S=tmOf(pid), info=tmInfo(pid), cnt=x=>x==null?-1:tmCount(info.evs,x), before=cnt(S.t);
+  S.t=t!=null&&t<TMN?t:null;
+  if(S.t!=null&&MAPSEL){MAPSEL=null; const side=$('#mapside'); if(side) side.innerHTML=''; $('#pl-cfg')?.classList.remove('act');}   // в прошлом ничего не правим
+  if(cnt(S.t)!==before) tmRender(pid); else tmUi(pid);
+}
+function tmBtn(pid){
+  const S=tmOf(pid), p=$('#tm-play'); if(!p) return;
+  p.innerHTML=ic(S.play?I_PAUSE:I_PLAY,14); p.classList.toggle('on',S.play);
+  p.title=S.play?'пауза (пробел)':'играть (пробел)'; $('#tm-speed').textContent='×'+S.speed;
+}
+function tmUi(pid){
+  const S=tmOf(pid), info=tmInfo(pid), N=info.evs.length, dt=$('#tm-date'); if(!dt) return;
+  dt.textContent=S.t==null?'сейчас':tmFmt(S.t);
+  const R=$('#tm-range'); if(R) R.value=S.t==null?TMN:S.t;
+  const idx=S.t==null?N:tmCount(info.evs,S.t);
+  if(S.uiIdx===idx) return;
+  S.uiIdx=idx;
+  $('#tm-cnt').textContent=idx+' / '+N;
+  const feed=$('#tm-feed'); [...feed.children].forEach((el,i)=>{el.classList.toggle('done',i<idx);el.classList.toggle('cur',S.t!=null&&i===idx-1);});
+  const cur=S.t!=null&&feed.children[idx-1];
+  if(cur) feed.scrollTop=cur.offsetTop-feed.clientHeight/2+cur.offsetHeight/2;
+}
+function tmStop(pid){const S=tmOf(pid); S.play=false; cancelAnimationFrame(TMRAF); tmBtn(pid);}
+function tmPlay(pid,on){
+  const S=tmOf(pid), info=tmInfo(pid); cancelAnimationFrame(TMRAF);
+  S.play=on&&info.evs.length>0; tmBtn(pid);
+  if(!S.play) return;
+  const t0=info.t0-864e5, span=TMN-t0;
+  if(S.t==null) tmSet(pid,t0);   // с «сейчас» играем сначала
+  let last=performance.now();
+  const step=now=>{
+    if(!S.play||!$('#tm-range')) return;   // вкладку перерисовали: bindTm запустит заново
+    const dt=Math.min(100,now-last); last=now;
+    const nt=(S.t==null?t0:S.t)+span*dt/TMBASE*S.speed;
+    if(nt>=TMN){S.play=false; tmSet(pid,null); tmBtn(pid); return;}
+    tmSet(pid,nt); TMRAF=requestAnimationFrame(step);
+  };
+  TMRAF=requestAnimationFrame(step);
+}
+// шаг на одно событие: dir>0 вперёд (после последнего - «сейчас»), dir<0 назад
+function tmStep(pid,dir){
+  const S=tmOf(pid), info=tmInfo(pid), evs=info.evs, N=evs.length; if(!N) return;
+  tmStop(pid);
+  const idx=S.t==null?N:tmCount(evs,S.t), Te=idx?evs[idx-1].t:-Infinity;
+  if(dir>0){ if(S.t==null) return; const nx=evs.find(e=>e.t>Te); tmSet(pid,nx?nx.t:null); }
+  else if(S.t==null) tmSet(pid,evs[N-1].t);
+  else if(idx){let prev=null; for(const e of evs) if(e.t<Te) prev=e; tmSet(pid,prev?prev.t:info.t0-864e5);}
+}
+const I_CLOCK='M8 2a6 6 0 100 12A6 6 0 008 2zM8 4.8V8l2.4 1.6';
+function tmDock(pid){
+  if(!TMOPEN) return '';
+  TMN=Date.now();
+  const info=tmInfo(pid), S=tmOf(pid), evs=info.evs;
+  const close=`<button type="button" class="ibtn" id="tm-close" title="закрыть машину времени" aria-label="закрыть">${ic(I_X,14)}</button>`;
+  if(!evs.length) return `<div class="ovl tmdock" id="tm-dock"><div class="tmtop"><b>Машина времени</b><span class="mut">у этого игрока нет ни дат прохождения, ни мнений с датами</span><span class="sp"></span>${close}</div></div>`;
+  const t0=info.t0-864e5, span=TMN-t0, X=t=>((t-t0)/span*1000).toFixed(1);
+  let marks='', years='';
+  for(let y=new Date(info.t0).getFullYear()+1,ye=new Date(TMN).getFullYear();y<=ye;y++){
+    const t=new Date(y,0,1).getTime(); if(t<=t0||t>=TMN) continue;
+    marks+=`<line class="yr" x1="${X(t)}" x2="${X(t)}" y1="0" y2="28"/>`; years+=`<span class="tmyr" style="left:${(X(t)/10).toFixed(2)}%">${y}</span>`;
+  }
+  for(const ev of evs) marks+=ev.k==='pass'?`<line class="pm" x1="${X(ev.t)}" x2="${X(ev.t)}" y1="15" y2="28"/>`
+    :`<line${ev.mind?' class="md"':''} stroke="${srcColor(ev.e)}" x1="${X(ev.t)}" x2="${X(ev.t)}" y1="0" y2="${ev.mind?16:13}"/>`;
+  const feed=evs.map(ev=>{
+    const txt=esc(ev.k==='pass'?'прошёл '+catName(ev.id):relLabel(ev.e,catName));
+    return `<div class="tmev${ev.k==='pass'?' ps':''}" data-t="${ev.t}"><i style="background:${ev.k==='pass'?'var(--fg)':srcColor(ev.e)}"></i><time>${tmFmt(ev.at)}</time><span title="${txt}">${txt}</span>${ev.mind?'<b>передумал</b>':''}</div>`;}).join('');
+  const bt=(id,t,svg)=>`<button type="button" id="${id}" title="${t}">${svg}</button>`;
+  return `<div class="ovl tmdock" id="tm-dock"><div class="tmtop">${bt('tm-prev','событие назад (←)',ic(I_PREV,14))}${bt('tm-play','играть (пробел)','')}${bt('tm-next','событие вперёд (→)',ic(I_NEXT,14))}
+      <button type="button" id="tm-speed" title="скорость"></button><span class="tmdate" id="tm-date"></span><span class="mut" id="tm-cnt"></span>
+      <span class="sp"></span><button type="button" id="tm-now" title="вернуться в сегодняшний день">сейчас</button>${close}</div>
+    <div class="tmtrack" title="сверху мнения (цвет — источник), снизу прохождения уровней; толстая отметка — человек передумал"><svg viewBox="0 0 1000 28" preserveAspectRatio="none">${marks}</svg>${years}<input type="range" id="tm-range" min="${t0}" max="${TMN}" step="3600000" value="${S.t==null?TMN:S.t}" aria-label="момент времени"></div>
+    <div id="tm-feed">${feed}</div></div>`;
+}
+function bindTm(pid){
+  cancelAnimationFrame(TMRAF);
+  const dock=$('#tm-dock'); if(!dock) return;
+  const S=tmOf(pid), close=()=>{TMOPEN=false; S.play=false; S.t=null; S.keys=null; S.fresh=null; renderPlayers();};
+  $('#tm-close').onclick=close;
+  if(!$('#tm-range')) return;   // событий нет, только пустая панель
+  const stopAnd=f=>(...a)=>{tmStop(pid); f(...a);};
+  $('#tm-range').oninput=stopAnd(e=>tmSet(pid,+e.target.value));
+  $('#tm-now').onclick=stopAnd(()=>tmSet(pid,null));
+  $('#tm-play').onclick=()=>tmPlay(pid,!S.play);
+  $('#tm-prev').onclick=()=>tmStep(pid,-1);
+  $('#tm-next').onclick=()=>tmStep(pid,1);
+  $('#tm-speed').onclick=()=>{S.speed=TMSPEED[(TMSPEED.indexOf(S.speed)+1)%TMSPEED.length]; tmBtn(pid);};
+  $('#tm-feed').onclick=stopAnd(e=>{const el=e.target.closest('.tmev'); if(el) tmSet(pid,+el.dataset.t);});
+  S.uiIdx=-2; tmUi(pid); tmBtn(pid);
+  if(S.play) tmPlay(pid,true);
+}
+// пробел - играть/пауза, стрелки - шаг по событиям (пока не печатаете в поле)
+document.addEventListener('keydown',e=>{
+  if(!TMOPEN||TAB!=='pl'||PLSEL==null||e.ctrlKey||e.metaKey||e.altKey||!$('#tm-range')||$('#ask')) return;
+  const t=e.target, tag=t&&t.tagName;
+  if(tag==='TEXTAREA'||tag==='SELECT'||tag==='BUTTON'||(tag==='INPUT'&&t.type!=='range')) return;
+  const pid=Number(PLSEL);
+  if(e.key===' '){e.preventDefault(); tmPlay(pid,!tmOf(pid).play);}
+  else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&tag!=='INPUT'){e.preventDefault(); tmStep(pid,e.key==='ArrowRight'?1:-1);}
+});
+
 function mapDraw(pid){
-  const {P,comps,units,nodes,pairs}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
+  const {P,comps,units,nodes,pairs:pairsNow}=MAPST[pid], byId=new Map(nodes.map(n=>[n.id,n])), m=model(pid);
+  // машина времени: расстановка всегда по итоговому состоянию, а на выбранный момент просто прячем то, чего ещё не было
+  const tv=tmView(pid), vset=tv?tv.vis:null, fr=tv?tmOf(pid).fresh:null;
+  const pairs=tv?[...tv.m.pairs.values()].filter(g=>g.eff&&vset.has(g.eff.a)&&vset.has(g.eff.b)):pairsNow;
   let ed='', nd='';
   const hl=selIds();
   const cyc=MAPSEL&&MAPSEL.kind==='edge'?cycleOf(pid,MAPSEL.a,MAPSEL.b):null;
   CYCK=new Set(cyc?cyc.path.map(x=>pkey(x.a,x.b)).filter(k=>k!==pkey(MAPSEL.a,MAPSEL.b)):[]);
-  if(MAPMODE==='block') comps.forEach((c,i)=>{const b=boxOf(c.ids,P);ed+=`<rect class="frame${hl.length>1&&c.ids.some(id=>hl.includes(id))?' sel':''}" data-c="${i}" x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" rx="4"/>`;});
-  for(const u of units) if(u.ids.length>1){const a=P.get(u.ids[0]),z=P.get(u.ids[u.ids.length-1]);ed+=`<line class="sk" x1="${a.x}" x2="${z.x}" y1="${a.y}" y2="${a.y}"/>`;}
+  if(MAPMODE==='block') comps.forEach((c,i)=>{const cids=vset?c.ids.filter(id=>vset.has(id)):c.ids; if(!cids.length) return; const b=boxOf(cids,P);ed+=`<rect class="frame${hl.length>1&&c.ids.some(id=>hl.includes(id))?' sel':''}" data-c="${i}" x="${b.x0}" y="${b.y0}" width="${b.x1-b.x0}" height="${b.y1-b.y0}" rx="4"/>`;});
+  for(const u of units){const ui=vset?u.ids.filter(id=>vset.has(id)):u.ids; if(ui.length<2) continue; const a=P.get(ui[0]),z=P.get(ui[ui.length-1]);ed+=`<line class="sk" x1="${a.x}" x2="${z.x}" y1="${a.y}" y2="${a.y}"/>`;}
   const vis=mapReduce(pairs,P), lanes={v:[],h:[]};
   const len=g=>Math.abs(P.get(g.eff.a).y-P.get(g.eff.b).y);   // короткие линии выбирают дорожки первыми
-  for(const g of [...vis].sort((x,y)=>len(x)-len(y))) ed+=edgeSvg(g.eff,g,P,lanes);
+  for(const g of [...vis].sort((x,y)=>len(x)-len(y))){
+    let es=edgeSvg(g.eff,g,P,lanes);
+    if(tv){const k=pkey(g.eff.a,g.eff.b); es=es.replace('class="me ','class="me'+(tv.mind.has(k)?' mind':'')+(fr&&fr.e.has(k+'|'+verdictOf(g.eff))?' tmnew':'')+' ');}   // передумал / появилась только что
+    ed+=es;
+  }
   // выбран уровень: рядом с действующими бледно показываем проигравшие мнения о его парах
   if(MAPSEL&&MAPSEL.kind==='node') for(const g of pairs) if(g.a===MAPSEL.id||g.b===MAPSEL.id) ed+=ghostSvg(g,P);
   // мнение ещё не сохранено: рисуем его будущую линию
   if(MAPSEL&&MAPSEL.kind==='draft'&&!vis.some(g=>pkey(g.a,g.b)===pkey(MAPSEL.a,MAPSEL.b)))
     ed+=edgeSvg({a:MAPSEL.a,b:MAPSEL.b,k:MAPSEL.eq?'eq':'gt'},{},P).replace('class="me ','class="me sel ');
   for(const [id,pt] of P){
+    if(vset&&!vset.has(id)) continue;   // этот уровень к выбранному моменту ещё не пройден
     const n=byId.get(id), sel=hl.includes(id);
     const label=(n.pos<1e9?'#'+n.pos+' ':'')+n.name;
-    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}"${n.pos<1e9?` style="--c:${heat(n.pos)}"`:''} transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
+    nd+=`<g class="mn${n.own?'':' ext'}${m.rm.has(id)?' rmv':''}${sel?' sel':''}${fr&&fr.n.has(id)?' tmnew':''}${MSEL.pid===pid&&MSEL.ids.has(id)?' msel':''}" data-id="${id}"${n.pos<1e9?` style="--c:${heat(n.pos)}"`:''} transform="translate(${pt.x-MW/2} ${pt.y-MH/2})"><title>${esc(label)}</title><rect width="${MW}" height="${MH}" rx="9"/><text x="10" y="22">${esc(trunc(label,n.pct!=null&&n.pct<100||n.pct===101?23:31))}</text>${n.pct!=null&&n.pct<100?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">${n.pct}%</text>`:''}${n.pct===101?`<text class="pc" x="${MW-8}" y="21" text-anchor="end">верифер</text>`:''}${Object.entries(PORTS).map(([k,[dx,dy]])=>`<circle class="port" data-side="${k}" cx="${MW/2+dx}" cy="${MH/2+dy}" r="5"/>`).join('')}</g>`;
   }
   return ed+nd+(MAPSEL&&MAPSEL.kind==='node'?litStyle(pid,MAPSEL.id,P,pairs):cyc?cycStyle(cyc):'');
 }
@@ -2390,11 +2605,11 @@ async function renderPlayers(){
     if(pid!=null){
       const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'';
       detail=`<div class="plrow"><h3><button type="button" id="pl-nick" class="nick pnick" title="скопировать ник">${esc(info.name)}</button></h3><span class="notewrap${nm?'':' hidden'}"><textarea id="plnote" class="cm" rows="1" aria-label="комментарий об игроке">${esc(nm)}</textarea></span><button type="button" id="pl-cfg" class="${MAPSEL?.kind==='player'?'act':''}" title="настройки игрока" aria-label="настройки игрока">${ic(I_GEAR,16)}</button></div>
-        <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
+        <div class="mapwrap${TMOPEN?' tmopen':''}"><svg id="mapsvg" class="map${tmActive(pid)?' tm':''}">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
-            <button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
+            <button id="mz-time" class="${TMOPEN?'on':''}" title="машина времени: как менялись мнения и порядок прохождения">${mi(I_CLOCK)}</button><button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
           <div class="ovl legend"><span><i class="ok"></i>подтверждено</span><span><i></i>ручное</span><span><i class="yt"></i>авто</span><span><i class="mix"></i>конфликт</span><span><i class="bad"></i>цикл</span></div>
-          <div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
+          ${tmDock(pid)}<div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
     }
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0, sideY=$('#mapside')?$('#mapside').scrollTop:0;
     const ytHint=yt.note?`<p class="hint">Мнения из YouTube недоступны: ${esc(yt.note)} <button id="ytretry">Повторить</button></p>`:'';
@@ -2420,6 +2635,12 @@ async function renderPlayers(){
       };
       $('#pl-cfg').onclick=()=>mapGo(pid,MAPSEL?.kind==='player'?null:{kind:'player'});
       bindMap(pid);
+      $('#mz-time').onclick=()=>{
+        TMOPEN=!TMOPEN;
+        if(!TMOPEN){const S=tmOf(pid); S.play=false; S.t=null; S.keys=null; S.fresh=null;}
+        renderPlayers();
+      };
+      bindTm(pid);
       $('#mz-redo').onclick=()=>{
         UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
         delete MAPV[pid]; renderPlayers();
