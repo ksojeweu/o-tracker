@@ -318,6 +318,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .hrow .tick{width:22px;height:22px;padding:0;margin:0}
 .hmore{display:none;padding:0 0 8px 8px;color:var(--mut)}
 .hrow.open .hmore{display:block}
+.hmore .vline{color:var(--fg);font-weight:700}
 .which{display:flex;align-items:center;gap:4px;margin-top:6px}
 .pp .which button{padding:1px 8px;font-size:12px}
 .pp .which button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
@@ -1291,7 +1292,7 @@ function pairPanel(pid,a,b,nm,pre){
     const list=e.s==='y'&&ytList.has(e.id), off=list&&listOff(pid,vidOf(e)), id=esc(e.id);
     const meta=[list?`<button type="button" class="tl" data-pp="golist" data-id="${id}" title="перейти в список">список</button>`:e.s==='y'&&e.src?esc(e.src):'',
       state].filter(Boolean).join(' · ');
-    const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'видео: '+esc(dname(e.vl)):'', meta].filter(Boolean);
+    const lines=[e.c?esc(e.c):'', e.x?`«${esc(e.x)}»`:'', e.s==='y'&&e.vl!=null?'<b class="vline">видео: '+esc(dname(e.vl))+'</b>':'', meta].filter(Boolean);
     const which=['a','b'].map(side=>{
       const id2=e[side], c=twins(pid,id2).filter(x=>x!==e[side==='a'?'b':'a']); if(c.length<2) return '';
       return `<div class="which"><span>${esc((CAT[id2]||[''])[0])}:</span>${c.sort((x,y)=>(posOf(x)??1e9)-(posOf(y)??1e9)).map(x=>`<button type="button" data-pp="which" data-id="${id}" data-side="${side}" data-v="${x}" aria-pressed="${x===id2}" title="это мнение про этот уровень">${posOf(x)!=null?'#'+posOf(x):'без места'}</button>`).join('')}</div>`;
