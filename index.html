@@ -1279,9 +1279,8 @@ function editPri(pid,b){
 let JUMPLIST=null;
 function goList(pid,v){
   FOLD.lists=false; NLX.add(pid+':'+v); JUMPLIST={pid,v};
-  if(TAB!=='pl') goPlayer(pid);
-  MAPSEL={kind:'player'};
-  if(TAB==='pl'&&+PLSEL===pid&&$('#mapside')) showSel(pid);
+  if(TAB!=='pl') go(()=>{PLSEL=String(pid);MAPSEL={kind:'player'};plQ='';PLSEARCH=[];PLJUMP=true;tab('pl');renderPlayers();});
+  else if(+PLSEL===pid&&$('#mapside')) mapGo(pid,{kind:'player'});
 }
 function showList(pid){
   if(!JUMPLIST||JUMPLIST.pid!==pid) return;
@@ -1879,9 +1878,9 @@ function mapSide(pid){
   if(!MAPSEL||MAPSEL.kind==='draft') return '';
   const x=`<button type="button" class="ibtn big end" data-nd="close" title="закрыть (Esc)">${ic(I_X,16)}</button>`;
   if(MAPSEL.kind==='player') return playerPanel(pid);
-  if(MAPSEL.kind==='node') return `<div class="sidetop">${x}</div>`+nodePanel(pid,MAPSEL.id);
-  const back=MAPSEL.back?`<button type="button" class="ibtn big" data-nd="back" title="к игроку" aria-label="к игроку">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>`:'';
-  return `<div class="sidetop">${back}${x}</div>`+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
+  const top=`<div class="sidetop"><button type="button" class="ibtn big" data-nd="back" title="к игроку" aria-label="к игроку">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>${x}</div>`;
+  if(MAPSEL.kind==='node') return top+nodePanel(pid,MAPSEL.id);
+  return top+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
 // выбрали уровень или линию: меняем только боковую панель и подсветку, вкладку целиком не перерисовываем
 function showSel(pid){
@@ -1894,7 +1893,9 @@ function showSel(pid){
   if(found) svg.querySelector(`.mn[data-id="${found}"]`)?.classList.add('found');
   svg.settle?.();
 }
-function nodeClick(pid,id){MAPSEL={kind:'node',id};showSel(pid);}
+// открыть или закрыть боковую панель так, чтобы «назад» в браузере это помнил
+function mapGo(pid,sel){go(()=>{MAPSEL=sel;showSel(pid);});}
+function nodeClick(pid,id){mapGo(pid,{kind:'node',id});}
 // потянули из точки side блока from и отпустили над блоком to
 function linkDrop(pid,from,side,to){
   const eq=side==='l'||side==='r', [a,b]=side==='t'?[to,from]:[from,to];
@@ -2085,10 +2086,10 @@ function bindMap(pid,player){
     }
     else if(!q.moved&&!q.mid){
       if(q.node!=null) nodeClick(pid,q.node);
-      else if(q.ed){MAPSEL={kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b};showSel(pid);}
+      else if(q.ed) mapGo(pid,{kind:'edge',a:+q.ed.dataset.a,b:+q.ed.dataset.b});
       else{
         if(MSEL.ids.size){MSEL={pid:0,ids:new Set()}; g.innerHTML=mapDraw(pid);}
-        if(MAPSEL){MAPSEL=null;showSel(pid);}
+        if(MAPSEL) mapGo(pid,null);
       }
     }
   });
@@ -2172,7 +2173,7 @@ async function renderPlayers(){
     if(PLJUMP){PLJUMP=false;$('#pllist .on')?.scrollIntoView({block:'nearest'});}
     $('#plsearch').oninput=e=>{plQ=e.target.value;clearTimeout(plTimer);plTimer=setTimeout(async()=>{if(plQ.trim()){const r=await api('/api/playersearch?q='+encodeURIComponent(plQ.trim()));PLSEARCH=r.players||[];}else PLSEARCH=[];renderPlayers();},250);};
     if(keep){const s=$('#plsearch');s.focus();s.setSelectionRange(sp,sp);}
-    $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el){PLSEL=el.dataset.p;MAPSEL=null;renderPlayers();}};
+    $('#pllist').onclick=e=>{const el=e.target.closest('.pi');if(el) go(()=>{PLSEL=el.dataset.p;MAPSEL=null;renderPlayers();});};
     if($('#ytretry')) $('#ytretry').onclick=async()=>{YT=null;await ensureYt(true);renderPlayers();};
     if(pid!=null){
       // комментарий в шапке и в панели - один и тот же; пустой в шапке не показываем (пока в нём не печатают)
@@ -2184,7 +2185,7 @@ async function renderPlayers(){
         catch(_){const t=document.createElement('textarea');t.value=name;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();}
         b.classList.add('done'); setTimeout(()=>b.classList.remove('done'),1200);
       };
-      $('#pl-cfg').onclick=()=>{MAPSEL=MAPSEL?.kind==='player'?null:{kind:'player'};showSel(pid);};
+      $('#pl-cfg').onclick=()=>mapGo(pid,MAPSEL?.kind==='player'?null:{kind:'player'});
       bindMap(pid);
       $('#mz-redo').onclick=()=>{
         UNDO.push({pid,pos:loadPos(pid)}); MAPPOS[pid]={n:{},k:{}}; try{localStorage.removeItem('pcMap:'+pid);}catch(e){}
@@ -2212,12 +2213,12 @@ async function renderPlayers(){
         if(nl){setListOff(pid,nl.dataset.nl,!listOff(pid,nl.dataset.nl));return;}
         const b=e.target.closest('[data-nd]'); if(!b||b.tagName==='TEXTAREA') return;
         e.preventDefault(); const act=b.dataset.nd;
-        if(act==='close'){MAPSEL=null;showSel(pid);}
+        if(act==='close') mapGo(pid,null);
         else if(act==='nodate') setDt(pid,MAPSEL.id,'');
         else if(act==='ok'){const g=model(pid).pairs.get(pkey(+b.dataset.a,+b.dataset.b));setOk(pid,g.a,g.b,!g.eff.ok);}
         else if(act==='rm') setRm(pid,MAPSEL.id,!model(pid).rm.has(MAPSEL.id));
-        else if(act==='edge'){MAPSEL={kind:'edge',a:+b.dataset.a,b:+b.dataset.b,back:MAPSEL.kind==='player'};showSel(pid);}
-        else if(act==='back'){MAPSEL={kind:'player'};showSel(pid);}
+        else if(act==='edge') mapGo(pid,{kind:'edge',a:+b.dataset.a,b:+b.dataset.b});
+        else if(act==='back') mapGo(pid,{kind:'player'});
       };
       $('#mapside').onchange=e=>{const t=e.target.closest('input[data-nd=date]');
         if(t&&MAPSEL&&MAPSEL.kind==='node'&&(!t.value||t.value>='2013')) setDt(pid,MAPSEL.id,t.value);};   // пока год печатают, там бывает 0002
@@ -2230,11 +2231,12 @@ async function renderPlayers(){
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented||TAB!=='pl') return;
   if($('#mapsvg')?.cancelLink?.()) return;
-  if(MAPSEL&&PLSEL!=null){MAPSEL=null;showSel(Number(PLSEL));}
+  if(MAPSEL&&PLSEL!=null) mapGo(Number(PLSEL),null);
 });
 // клик мимо панели закрывает её (клики по карте разбирает сама карта)
 document.addEventListener('pointerdown',e=>{
-  if(TAB==='pl'&&MAPSEL&&PLSEL!=null&&!e.target.closest('#mapside,.mapwrap,.plrow,.modal,.xpop')){MAPSEL=null;showSel(Number(PLSEL));}
+  if(TAB==='pl'&&MAPSEL&&PLSEL!=null&&!e.target.closest('#mapside,.mapwrap,.plrow,.plcol,header,.modal,.xpop'))
+    mapGo(Number(PLSEL),null);
 });
 
 let plResize=null;
@@ -2245,18 +2247,25 @@ function renderAll(){renderLadder();renderSummary();renderOpinions();if(TAB==='p
 /* ---------- кнопки браузера «назад» и «вперёд» ---------- */
 history.scrollRestoration='manual';
 const scr=()=>$('#tab-'+TAB);   // что сейчас прокручивается
-const here=()=>({tab:TAB,sel:SEL,y:scr().scrollTop});   // «где мы сейчас»
+// «где мы сейчас»: вкладка, игрок в редакторе, игрок на карте, открытая панель (недописанное мнение не запоминаем)
+const here=()=>({tab:TAB,sel:SEL,pl:PLSEL,map:MAPSEL&&MAPSEL.kind!=='draft'?MAPSEL:null,y:scr().scrollTop});
+const place=s=>JSON.stringify([s.tab,s.sel,s.pl,s.map]);   // то же место или уже другое
 // любой переход делаем через go(): она запоминает его в истории браузера
 function go(change){
   const old=here();
   history.replaceState(old,'');                 // запоминаем прокрутку страницы, с которой уходим
   change();
-  if(TAB!==old.tab||SEL!==old.sel) history.pushState(here(),'');   // новая запись в истории
+  if(place(here())!==place(old)) history.pushState(here(),'');   // новая запись в истории
 }
 window.addEventListener('popstate',e=>{         // нажали «назад» или «вперёд»
-  const s=e.state; if(!s||!DATA) return;
-  SEL=s.sel; OPEN=null; filterQ='';
-  tab(s.tab); renderOpinions(); renderSummary(); if(s.tab==='pl') renderPlayers();
+  // открыто окно нового мнения: «назад» только закрывает его, а мы остаёмся на месте
+  if($('#ask')){history.pushState(here(),''); $('#ask').cancel(); return;}
+  const s=e.state; if(!s) return;
+  closePops();
+  const samePl=s.tab==='pl'&&TAB==='pl'&&s.pl===PLSEL&&s.sel===SEL;   // меняется только боковая панель
+  SEL=s.sel; PLSEL=s.pl; MAPSEL=s.map; OPEN=null; filterQ='';
+  if(samePl&&PLSEL!=null){showSel(Number(PLSEL)); return;}
+  tab(s.tab); if(DATA){renderOpinions(); renderSummary();} if(s.tab==='pl') renderPlayers();
   scr().scrollTop=s.y;
 });
 function tab(name){
