@@ -346,7 +346,8 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .me .ln{fill:none;stroke:var(--mut);stroke-width:2.2}
 .map .me .hit{fill:none;stroke:transparent;stroke-width:16;cursor:pointer}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
-.map .me.yt .ln{stroke-dasharray:3 5;opacity:.85}
+.map .me.auto .ln{stroke-dasharray:3 5;opacity:.85}
+.map .me.auto.ok .ln{stroke-dasharray:5 6;opacity:1}
 .map .me.bad .ln{stroke:var(--warn)}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
@@ -1529,7 +1530,7 @@ function mapUnits(pid,nodes){
 
 /* ---------- расстановка ---------- */
 const STEP=66, MINDY=58, SNAP=14, PAD=12, GAP=16;   // шаг по высоте, минимум «выше», примагничивание, поля рамки, зазор
-const GL=6, PX=MW+2*PAD+GL, LAYV=`7:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
+const GL=6, PX=MW+2*PAD+GL, LAYV=`8:${MW}x${MH}:${PAD}`;   // GL - щель между рамками, PX - ширина одной колонки сетки (рамка занимает целое число колонок), LAYV - версия раскладки
 let MAPMODE='block', MAPFIND='', FINDOPEN=false;
 let MSEL={pid:0,ids:new Set()};   // уровни, выделенные рамкой внутри одного блока (их можно двигать вместе)
 // высота между этажами в сложных блоках (в башнях «один под другим» всегда STEP)
@@ -1574,22 +1575,26 @@ function packSpot(occ,x0g,NC,wc,h,floor=Infinity){
 // После перетаскивания: все блоки «всплывают» вверх, пустые колонки схлопываются.
 // first - уровень из блока, который тянули: он имеет преимущество на место, куда его бросили.
 function compact(pid,first){
+  // Ручная расстановка: блок остаётся там, куда его бросили (по сетке, край к краю). Вверх ничего не «всплывает» -
+  // это делает только первая авторасстановка. Если бросили на чужой блок, чужой сдвигается вниз.
+  // Сквозных дырок не оставляем: пустые целиком колонки и пустые целиком ряды схлопываются.
   const st=MAPST[pid];
-  const L=st.comps.map(c=>{const b=boxOf(c.ids,st.P);return {c,b,w:Math.max(1,Math.round((b.x1-b.x0+GL)/PX)),h:b.y1-b.y0,hot:c.ids.includes(first)};});
+  const L=st.comps.map(c=>{const b=boxOf(c.ids,st.P);return {c,b,w:Math.max(1,Math.round((b.x1-b.x0+GL)/PX)),h:Math.max(1,Math.round((b.y1-b.y0+GL)/STEP)),hot:c.ids.includes(first)};});
   const rest=L.filter(o=>!o.hot), base=rest.length?rest:L;
-  const x0g=Math.min(...base.map(o=>o.b.x0));
-  let y0g=Math.min(...base.map(o=>o.b.y0));
-  const used=new Set();
-  for(const o of L){o.col=Math.round((o.b.x0-x0g)/PX); for(let i=0;i<o.w;i++) used.add(o.col+i);}
-  const cols=[...used].sort((a,b)=>a-b);
-  const key=o=>o.b.y0-(o.hot?STEP/2:0);
-  const occ=new Map();
-  for(const o of L.sort((p,q)=>key(p)-key(q)||p.col-q.col)){
-    const c0=cols.indexOf(o.col), mine=Array.from({length:o.w},(_,i)=>occ.get(c0+i)||[]).flat();
-    const y=[y0g,...mine.map(r=>r[1]+GL)].sort((a,b)=>a-b).find(y=>mine.every(([p,z])=>p>=y+o.h+GL-1||z<=y-GL+1));
-    for(let i=0;i<o.w;i++){if(!occ.has(c0+i)) occ.set(c0+i,[]); occ.get(c0+i).push([y,y+o.h]);}
-    const dx=x0g+c0*PX-o.b.x0, dy=y-o.b.y0;
-    for(const id of o.c.ids){const q=st.P.get(id);st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});}
+  const x0g=Math.min(...base.map(o=>o.b.x0)), y0g=Math.min(...base.map(o=>o.b.y0));
+  for(const o of L){o.col=Math.round((o.b.x0-x0g)/PX); o.row=Math.round((o.b.y0-y0g)/STEP);}
+  const taken=new Set(), key=(c,r)=>c+','+r;
+  const free=o=>{for(let i=0;i<o.w;i++) for(let j=0;j<o.h;j++) if(taken.has(key(o.col+i,o.row+j))) return false; return true;};
+  for(const o of [...L.filter(o=>o.hot),...L.filter(o=>!o.hot).sort((a,b)=>a.row-b.row||a.col-b.col)]){
+    while(!free(o)) o.row++;
+    for(let i=0;i<o.w;i++) for(let j=0;j<o.h;j++) taken.add(key(o.col+i,o.row+j));
+  }
+  const cu=new Set(), ru=new Set();
+  for(const o of L){for(let i=0;i<o.w;i++) cu.add(o.col+i); for(let j=0;j<o.h;j++) ru.add(o.row+j);}
+  const cs=[...cu].sort((a,b)=>a-b), rs=[...ru].sort((a,b)=>a-b);
+  for(const o of L){
+    const dx=x0g+cs.indexOf(o.col)*PX-o.b.x0, dy=y0g+rs.indexOf(o.row)*STEP-o.b.y0;
+    for(const id of o.c.ids){const q=st.P.get(id); st.P.set(id,{x:q.x+dx,y:q.y+dy,row:q.y+dy});}
   }
 }
 // раскладка одного связного куска: этажи по цепочке мнений, середина в x=0.
@@ -1652,8 +1657,10 @@ function mapLayout(pid,nodes,pairs){
   const NC=Math.max(1,...lay.map(o=>size(o).cols),Math.ceil(1.1*area/Ht/PX)), x0g=-NC*PX/2;
   const occ=new Map(), occAdd=r=>{for(let c=Math.floor((r.x0-x0g+1)/PX);c<=Math.floor((r.x1-1-x0g)/PX);c++) {if(!occ.has(c)) occ.set(c,[]); occ.get(c).push([r.y0,r.y1]);}};
   const set=(o,x,y)=>{for(const [id,q] of o.L) put(id,q.x+x-o.b.x0,q.y+y-o.b.y0); occAdd(boxOf(o.c.ids,P));};
-  // каждый блок встаёт в самое высокое свободное место (ближе к центру); сложные блоки идут первыми и оказываются сверху в середине
-  for(const o of lay){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
+  // каждый блок встаёт в самое высокое свободное место (ближе к центру)
+  // первыми встают самые большие блоки (они прижимаются к верху в середине), мелкие заполняют места рядом и под ними
+  const bySize=[...lay].sort((a,b)=>size(b).cols*size(b).rows-size(a).cols*size(a).rows||a.c.pos-b.c.pos);
+  for(const o of bySize){const at=packSpot(occ,x0g,NC,size(o).cols,o.h); set(o,at.x,at.y);}
   return {units,comps,P};
 }
 // Прямые стрелки сверху/снизу уровня: если к одному краю подходит несколько, разносим их по ширине блока
@@ -1675,7 +1682,7 @@ function mapVports(list,P){
 }
 function edgeSvg(e,g,P,vo){
   vo=vo||{u:0,d:0};
-  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un')];
+  const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un'),e.s==='y'?'auto':'hand'];   // цвет - подтверждено или нет, вид линии - источник: сплошная ручное, пунктир авто
   if(g.bad) cls.push('bad');
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
@@ -2121,7 +2128,7 @@ async function renderPlayers(){
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
             <button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
-          <div class="ovl legend"><span><i class="ok"></i>подтверждено ✓</span><span><i></i>не подтверждено</span><span><i class="yt"></i>из YouTube</span><span><i class="bad"></i>говорили разное</span></div>
+          <div class="ovl legend"><span><i class="ok"></i>подтверждено</span><span><i></i>ручное</span><span><i class="yt"></i>авто</span><span><i class="bad"></i>конфликт</span></div>
           <div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
     }
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0, sideY=$('#mapside')?$('#mapside').scrollTop:0;
