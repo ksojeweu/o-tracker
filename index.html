@@ -184,7 +184,7 @@ td.n{text-align:center;white-space:nowrap}
 .legend{left:8px;bottom:8px;padding:4px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);max-width:calc(100% - 190px)}
 .mapwrap:has(#mapside:not(:empty)) .legend{max-width:calc(100% - min(var(--psw,360px),100%) - 190px)}
 .legend i{display:inline-block;width:20px;border-top:2px solid var(--mut);vertical-align:middle;margin-right:5px}
-.legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.bad{border-color:var(--warn)}
+.legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.mix{border-color:color-mix(in srgb,var(--up) 60%,var(--mut))}.legend i.bad{border-color:var(--warn)}
 #mapside{position:absolute;z-index:11;top:0;right:0;bottom:0;width:min(var(--psw,360px),100%);overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:8px}
 #mapside:empty{display:none}
 #mapside:empty+.vdiv{display:none}
@@ -192,7 +192,6 @@ td.n{text-align:center;white-space:nowrap}
 #mapside .pcard{margin:0}
 #mapside .sidetop{position:sticky;top:-8px;z-index:3;display:flex;align-items:center;margin:-8px -8px 8px;padding:6px 14px 6px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
 #mapside .sidetop .ibtn{width:26px;height:26px}
-#mapside .sidetop .mback{width:auto;gap:6px;padding:0 8px;font-size:13px}
 #mapside .pair .shead{position:static}
 #mapside .pcard h4{display:flex;align-items:center;gap:8px}
 #mapside .pcard h4 .lvl{min-width:0}
@@ -328,6 +327,13 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .pwarn{color:var(--warn);font-size:12px}
 .pair .empty{padding:6px 0;font-size:12px;color:var(--mut)}
 .pair summary.shead{cursor:pointer}
+.newico{display:inline-flex;flex:none;color:var(--mut)}
+.newico svg:last-child,.pair details[open] .newico svg:first-child,.sblock:not(.folded) .newico svg:first-child{display:none}
+.pair details[open] .newico svg:last-child,.sblock:not(.folded) .newico svg:last-child{display:block}
+.sblock.folded .fold .newico svg{transform:none}
+.lsrow{display:flex;align-items:center;gap:6px;margin:6px 0}
+.lsrow select{flex:1;min-width:0}
+.pp .lsadd{display:inline-flex;align-items:center;gap:5px;margin:2px 0 6px;padding:2px 8px;font-size:12px}
 .pair .vs{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:8px 0 6px}
 .pair .vs-a,.pair .vs-b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pair .vs-a{text-align:left}
@@ -358,7 +364,11 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
 .map .me.auto .ln{stroke-dasharray:3 5;opacity:.85}
 .map .me.auto.ok .ln{stroke-dasharray:5 6;opacity:1}
+.map .me.mix .ln{stroke:color-mix(in srgb,var(--up) 60%,var(--mut));opacity:1}
 .map .me.bad .ln{stroke:var(--warn)}
+.map .ar.mix path{fill:color-mix(in srgb,var(--up) 60%,var(--mut))}
+.map .ar.bad path{fill:var(--warn)}
+.pwarn.mix{color:color-mix(in srgb,var(--up) 75%,var(--mut))}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
 .map .port{fill:var(--bg);stroke:var(--acc);stroke-width:2;opacity:0;cursor:crosshair}
@@ -1135,7 +1145,7 @@ const SIGN={ab:'>',eq:'=',ba:'<'}, WORD={ab:'сложнее',eq:'равен',ba:
 const MONTHS=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const two=n=>String(n).padStart(2,'0');
 // поля нового мнения. names: [первый уровень, второй] (пусто - что сравниваем, уже решено); sel: 'ab' | 'eq' | 'ba'
-function opFields(names,sel){
+function opFields(names,sel,extra=''){
   const rel=sel||'eq';
   const cmp=names?`<div class="vs">
       <span class="vs-a">${esc(names[0])}</span>
@@ -1144,7 +1154,7 @@ function opFields(names,sel){
       <span class="vs-b">${esc(names[1])}</span>
       <input type="hidden" class="prel" value="${rel}">
     </div>`:'';
-  return `${cmp}
+  return `${cmp}${extra}
     <div class="fline"><span>Дата</span><div class="fld date">
       <button type="button" class="sel datebtn" data-x="cal"><span class="val empty">дд.мм.гггг, чч:мм</span>${ICO.cal}</button>
       <div class="xpop cal" hidden></div><input type="hidden" class="pd"></div></div>
@@ -1238,8 +1248,11 @@ function checkForm(root){
   const na=root.querySelector('.na'), nb=root.querySelector('.nb'), needA=!!na&&!na.value, needB=!!nb&&(!nb.value||nb.value===na.value);
   if(na){na.classList.toggle('need',needA); nb.classList.toggle('need',needB);}
   const bad=needRel||needA||needB||!o.date||!o.from||needText;
-  root.querySelector('[data-pp=save]').disabled=bad;
-  return !bad;
+  const ids=root.querySelector('.lsrow')?formIds(root):[];
+  let badRow=false;
+  root.querySelectorAll('.lsrow .nx').forEach((x,i)=>{const id=ids[i+2], wrong=!id||ids.indexOf(id)!==i+2; x.classList.toggle('need',wrong); badRow||=wrong;});
+  root.querySelector('[data-pp=save]').disabled=bad||badRow;
+  return !(bad||badRow);
 }
 ['input','change'].forEach(ev=>document.addEventListener(ev,e=>{const r=e.target.closest&&e.target.closest('.pp'); if(r&&r.querySelector('.pd')) checkForm(r);}));
 function formNow(b){
@@ -1285,7 +1298,7 @@ function pairPanel(pid,a,b,nm,pre){
     }).join('');
     return `<div class="hrow${cur&&!rejected&&!idle?' cur':''}${e.off?' off':''}${(HOPEN.get(e.id)??(cur&&!rejected&&!idle))?' open':''}" data-h="${id}">
       <div class="hmain">${srcDate(e,e.d?String(e.d).slice(0,10):'без даты')}
-        <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>${rejected?'<span class="warn" title="противоречит цепочке">⚠</span>':''}
+        <b title="${esc(relLabel(e,nm))}">${sign(e)}</b>
         <span class="acts"><button type="button" class="tl pr" data-pp="pri" data-id="${id}" data-v="${Math.round(e.pri)}" title="приоритет ${Math.round(e.pri)}: нажмите, чтобы изменить; пустое поле вернёт автоматический">${ic(I_PRI,12)}${Math.round(e.pri)}</button>${safeUrl(e.v)?`<a class="ibtn" href="${esc(e.v)}" target="_blank" rel="noopener noreferrer" title="открыть источник">${ic(I_PLAY,12)}</a>`:''}
         <button type="button" class="ib tick" data-pp="ok" data-id="${id}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
         <span class="xwrap"><button type="button" class="ibtn" data-pp="off" data-id="${id}" aria-label="${e.off?'вернуть мнение':'отозвать мнение'}"${list?'':` title="${e.off?'вернуть мнение':'отозвать мнение'}"`}>${ic(e.off?I_UNDO:I_X,12)}</button>${list?`<span class="xmenu">
@@ -1295,15 +1308,16 @@ function pairPanel(pid,a,b,nm,pre){
       <div class="hmore">${lines.map(t=>`<div>${t}</div>`).join('')}${which}</div></div>`;}).join('')
     ||'<div class="empty">прямых мнений нет</div>';
   const r=relCore(G,b,a), now=r==='eq'?'=':r==='up'?'>':r==='down'?'<':'?';
-  const warn=g&&g.bad?'противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'мнения расходятся':'';
+  const warn=g&&g.bad?'цикл: противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'конфликт: мнения расходятся':'';
   return `<div class="pp pair" data-p="${pid}" data-a="${a}" data-b="${b}">
     <div class="vsnow"><span>${esc(nm(a))}</span><b title="по мнениям сейчас">${now}</b><span>${esc(nm(b))}</span></div>
-    ${warn?`<div class="pwarn">⚠ ${warn}</div>`:''}
+    ${warn?`<div class="pwarn${!g.bad&&!g.newer?' mix':''}">${warn}</div>`:''}
     <div class="shead"><span>История</span><em>${all.length}</em></div>${hist}
-    <details class="pnew"${pre?' open':''}><summary class="shead">Новое мнение</summary>
-      <div class="cmp">${opFields([nm(a),nm(b)],pre)}
+    <details class="pnew"${pre?' open':''}><summary class="shead">${NEWICO}<span>Новое мнение</span></summary>
+      <div class="cmp">${opFields([nm(a),nm(b)],pre,lsBlock(pid))}
         <button type="button" data-pp="save" disabled>Сохранить мнение</button></div></details></div>`;
 }
+const NEWICO=`<span class="newico">${ic('M8 3v10M3 8h10',12)}${ic('M4 6l4 4 4-4',12)}</span>`;
 const HOPEN=new Map();   // что вы сами открыли (true) или закрыли (false); остальное: раскрыто только действующее мнение
 // цифра приоритета превращается в поле ввода прямо в строке
 function editPri(pid,b){
@@ -1354,7 +1368,13 @@ function ppClick(e,done){
     const o=readForm(root);
     done&&done();
     if(own) NEWOP=null;
-    addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
+    const rows=[...root.querySelectorAll('.lsrow')];
+    if(!rows.length) addStmt(pid,{...o,kind:o.rel==='eq'?'eq':'gt',a:o.rel==='ba'?c:a,b:o.rel==='ba'?a:c});
+    else{
+      const ids=formIds(root), ls=uid();
+      putEvs([o.rel,...rows.map(r=>r.querySelector('.prel').value)].map((rel,i)=>{const x=ids[i], y=ids[i+1];
+        return {...newStmt(pid,rel==='eq'?'eq':'gt',rel==='ba'?y:x,rel==='ba'?x:y,o),ls};}));
+    }
   }else{
     const ev=findEv(pid,b.dataset.id); if(!ev) return true;
     if(act==='which'){
@@ -1438,7 +1458,7 @@ function renderEditor(p){
     const act=(rl,txt,tip)=>`<button data-act="set" data-id="${id}" data-rel="${rl}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre===({up:'ab',down:'ba',eq:'eq'})[rl]?'act':''}" title="${tip}">${txt}</button>`;
     h+=`<div class="row" data-id="${id}" draggable="true" title="перетащите выше целевого, на него или ниже — откроется окно с датой и источником">${nmHtml}
       <span class="chip ${r||'unk'}">${r==='up'?'↑ выше целевого':r==='down'?'↓ ниже целевого':r==='eq'?'= равен целевому':ra?`? не подтверждено (${({up:'↑ выше',down:'↓ ниже',eq:'= равен'})[ra]})`:'? неизвестно'}</span>
-      <small class="mut">${info}</small>${g&&(g.bad||g.changed)?` <span class="warn" title="${g.bad?'противоречие':'про эту пару говорили разное'}">⚠</span>`:''}${g&&g.newer?' <span class="warn" title="есть новое мнение, не принятое">●</span>':''}
+      <small class="mut">${info}</small>${g&&(g.bad||g.changed)?` <span class="warn" title="${g.bad?'цикл':'конфликт: про эту пару говорили разное'}">⚠</span>`:''}${g&&g.newer?' <span class="warn" title="есть новое мнение, не принятое">●</span>':''}
       ${act('up','↑','этот уровень сложнее целевого (новое ручное мнение)')}${act('down','↓','этот уровень легче целевого')}${act('eq','=','этот уровень равен целевому')}
       <input type="checkbox" class="ok" data-id="${id}" ${(e?e.ok:conf)?'checked':''} ${e?'':'disabled'} title="${e?'подтвердить мнение вручную: без галочки оно не считается в итогах':'прямого мнения нет — подтверждать нечего'}">
       <button data-act="hist" data-id="${id}" class="${OPEN&&OPEN.id===id&&OPEN.panel==='pair'&&OPEN.pre==null?'act':''}" title="история мнений об этой паре">🕘</button>
@@ -1773,6 +1793,7 @@ function detour(a,b,x1,y1,x2,y2,P,lanes){
 function edgeSvg(e,g,P,lanes={v:[],h:[]}){
   const A=P.get(e.a), B=P.get(e.b), cls=['me',e.k,e.ok?'ok':(e.s==='y'?'yt':'un'),e.s==='y'?'auto':'hand'];   // цвет - подтверждено или нет, вид линии - источник: сплошная ручное, пунктир авто
   if(g.bad) cls.push('bad');
+  else if(g.changed&&!e.ok) cls.push('mix');   // конфликт: про пару говорили разное, галочки ещё нет
   if(MAPSEL&&MAPSEL.kind==='edge'&&pkey(MAPSEL.a,MAPSEL.b)===pkey(e.a,e.b)) cls.push('sel');
   let d, mx, my;
   if(e.k==='gt'){   // a сложнее b: от нижнего края a к верхнему краю b
@@ -1784,8 +1805,8 @@ function edgeSvg(e,g,P,lanes={v:[],h:[]}){
     if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
     else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x,xd=D.x;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
-  const lab=[e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
-  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
+  const lab=[e.c?'💬':'',e.ok?'✓':''].join('');
+  return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${cls.includes('bad')?'bad':cls.includes('mix')?'mix':e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
 // Оставляем всегда: подтверждённые, с комментарием, «говорили разное», стрелки выбранного уровня/пары и идущие против порядка.
@@ -1810,7 +1831,7 @@ function mapSvg(pid){
   const pairs=[...m.pairs.values()].filter(g=>g.eff&&ids.has(g.eff.a)&&ids.has(g.eff.b));
   MAPST[pid]={...mapLayout(pid,nodes,pairs),nodes,pairs};
   savePos(pid);
-  return `<defs>${['ok','un','yt'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
+  return `<defs>${['ok','un','yt','mix','bad'].map(k=>`<marker id="ar-${k}" class="ar ${k}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z"/></marker>`).join('')}</defs><g id="mapg">${mapDraw(pid)}</g>`;
 }
 // какие уровни сейчас подсвечены: один (открыт уровень) или два (открыто или создаётся мнение)
 const selIds=()=>!MAPSEL||MAPSEL.kind==='player'?[]:MAPSEL.kind==='node'?[MAPSEL.id]:[MAPSEL.a,MAPSEL.b];
@@ -1863,7 +1884,7 @@ function opRow(g){
   const e=g.eff;
   return `<div class="oprow">
       <button class="ib tick" data-nd="ok" data-a="${g.a}" data-b="${g.b}" aria-pressed="${!!e.ok}" title="${e.ok?'снять галочку':'поставить галочку'}">${ICO.ok}</button>
-      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br>${srcDate(e,fmtD(e.d))}<span class="mut">${g.changed||g.bad?' · ⚠':''}</span></div></div>`;
+      <div><a href="#" data-nd="edge" data-a="${g.a}" data-b="${g.b}">${esc(relLabel(e,catName))}</a><br>${srcDate(e,fmtD(e.d))}</div></div>`;
 }
 const profiles=info=>{
   const link=(url,label,title)=>`<a class="plink" href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${label}</a>`;
@@ -1873,17 +1894,17 @@ const profiles=info=>{
 };
 // «настройки» игрока: ссылки на листы, комментарий, количество уровней, списки из YouTube и все его мнения
 function playerPanel(pid){
-  const info=PLINFO[pid]||{}, links=profiles(info), L=ytLists(pid);
+  const info=PLINFO[pid]||{}, links=profiles(info), L=ytLists(pid), M=manLists(pid);
   const ops=[...model(pid).pairs.values()].filter(g=>g.eff).sort((x,y)=>String(y.eff.d||'').localeCompare(String(x.eff.d||'')));
   const sec=(key,title,count,body,extra='')=>`<div class="sblock${FOLD[key]?' folded':''}"><div class="shead">
-      <button type="button" class="fold" data-fold="${key}" aria-expanded="${!FOLD[key]}" title="скрыть или показать">${ic('M4 6l4 4 4-4',12)}<span>${title}</span>${count!=null?`<em>${count}</em>`:''}</button>${extra}</div>
+      <button type="button" class="fold" data-fold="${key}" aria-expanded="${!FOLD[key]}" title="скрыть или показать">${key==='new'?NEWICO:ic('M4 6l4 4 4-4',12)}<span>${title}</span>${count!=null?`<em>${count}</em>`:''}</button>${extra}</div>
       <div class="sbody">${body}</div></div>`;
   return `<div class="pp-player">
     <div class="phead"><b>${esc(info.name||'игрок '+pid)}</b>${links}<button type="button" class="ibtn end" data-nd="close" title="закрыть (Esc)">${ic(I_X)}</button></div>
     <div class="stat"><span>Уровней на карте</span><b>${mapNodes(pid).length}</b></div>
     <textarea class="cm" data-nd="note" rows="1" wrap="off" aria-label="комментарий об игроке" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${esc(getNote({id:pid}))}</textarea>
     ${sec('new','Новое мнение',null,newOpForm(pid))}
-    ${sec('lists','Списки',L.n,L.html||'<div class="empty">нет</div>',L.allBtn)}
+    ${sec('lists','Списки',L.n+M.n,M.html+L.html||'<div class="empty">нет</div>',L.allBtn)}
     ${sec('ops','Мнения',ops.length,ops.map(opRow).join('')||'<div class="empty">пока нет</div>')}</div>`;
 }
 // какие разделы панели скрыты (запоминается в браузере)
@@ -1891,6 +1912,40 @@ const FOLD=(()=>{try{return JSON.parse(localStorage.getItem('pcFold'))||{};}catc
 function toggleFold(b){
   const k=b.dataset.fold; FOLD[k]=b.closest('.sblock').classList.toggle('folded'); b.setAttribute('aria-expanded',!FOLD[k]);
   try{localStorage.setItem('pcFold',JSON.stringify(FOLD));}catch(e){}
+}
+// список: мнение можно продолжить третьим уровнем и дальше, сохраняется цепочкой пар с общей меткой ls
+function lsBlock(pid){
+  const opts=mapNodes(pid).sort((a,b)=>a.pos-b.pos).map(n=>`<option value="${n.id}">${esc(catName(n.id))}</option>`).join('');
+  return `<div class="lsrows"></div><button type="button" class="lsadd" data-ls="add" title="добавить уровень: получится список">${ic('M8 3v10M3 8h10',12)}уровень в список</button>
+    <template><div class="vs lsrow"><div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
+      <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
+      <input type="hidden" class="prel" value="ab"><select class="nx" aria-label="следующий уровень"><option value=""></option>${opts}</select>
+      <button type="button" class="ibtn" data-ls="del" title="убрать из списка">${ic(I_X,12)}</button></div></template>`;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('button[data-ls]'); if(!b) return;
+  const root=b.closest('.pp');
+  if(b.dataset.ls==='add') root.querySelector('.lsrows').appendChild(root.querySelector('template').content.cloneNode(true));
+  else b.closest('.lsrow').remove();
+  checkForm(root);
+});
+// уровни формы по порядку: два основных и добавленные в список
+const formIds=root=>{const na=root.querySelector('.na');
+  return [...(na?[na.value,root.querySelector('.nb').value]:[root.dataset.a,root.dataset.b]),...[...root.querySelectorAll('.lsrow .nx')].map(x=>x.value)].map(Number);};
+// списки, созданные вручную (для раздела «Списки»)
+function manLists(pid){
+  const by=new Map();
+  for(const e of Object.values(EVS)) if(e.p===pid&&e.ls&&!e.del&&isRel(e)){if(!by.has(e.ls)) by.set(e.ls,[]); by.get(e.ls).push(e);}
+  const html=[...by].sort((a,b)=>String(b[1][0].d).localeCompare(String(a[1][0].d))).map(([ls,evs])=>{
+    const off=evs.every(e=>e.off);
+    return `<section class="yl open${off?' off':''}"><header><time>${esc(fmtD(evs[0].d))}</time>
+      <button type="button" class="ibtn end" data-ml="${esc(ls)}" title="${off?'вернуть список':'отозвать список'}">${ic(off?I_UNDO:I_X,12)}</button></header>
+      <ol>${listOrder(evs).map((x,i)=>`<li><i>${x.eq?'=':i+1}</i><span>${esc(dname(x.id))}</span></li>`).join('')}</ol></section>`;}).join('');
+  return {n:by.size,html};
+}
+function toggleManList(pid,ls){
+  const evs=Object.values(EVS).filter(e=>e.p===pid&&e.ls===ls&&!e.del), off=!evs.every(e=>e.off);
+  putEvs(evs.map(e=>({...e,off})));
 }
 // новое мнение прямо из панели игрока. Начатое не теряется при перерисовке: тот же элемент возвращается на место
 let NEWOP=null;
@@ -1902,6 +1957,7 @@ function newOpForm(pid){
       <div class="fld"><button type="button" class="vs-sign" data-x="open" title="выбрать > = <">${esc(SIGN.ab)}</button>
         <div class="xpop menu" hidden>${Object.keys(SIGN).map(k=>`<button type="button" data-x="rel" data-v="${k}"><b>${esc(SIGN[k])}</b>${WORD[k]}</button>`).join('')}</div></div>
       <input type="hidden" class="prel" value="ab">${level('nb','второй уровень')}</div>
+    ${lsBlock(pid)}
     ${opFields()}
     <button type="button" data-pp="save" disabled>Сохранить мнение</button></div>`;
 }
@@ -1930,7 +1986,7 @@ function mapSide(pid){
   if(!MAPSEL||MAPSEL.kind==='draft') return '';
   const x=`<button type="button" class="ibtn big end" data-nd="close" title="закрыть (Esc)">${ic(I_X,16)}</button>`;
   if(MAPSEL.kind==='player') return playerPanel(pid);
-  const top=`<div class="sidetop"><button type="button" class="ibtn mback" data-nd="back" title="перейти на игрока">${ic('M13 8H3M7 4L3 8l4 4',16)}<span>к игроку</span></button>${x}</div>`;
+  const top=`<div class="sidetop"><button type="button" class="ibtn big" data-nd="back" title="перейти на игрока" aria-label="перейти на игрока">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>${x}</div>`;
   if(MAPSEL.kind==='node') return top+nodePanel(pid,MAPSEL.id);
   return top+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
@@ -2213,7 +2269,7 @@ async function renderPlayers(){
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
             <button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
-          <div class="ovl legend"><span><i class="ok"></i>подтверждено</span><span><i></i>ручное</span><span><i class="yt"></i>авто</span><span><i class="bad"></i>конфликт</span></div>
+          <div class="ovl legend"><span><i class="ok"></i>подтверждено</span><span><i></i>ручное</span><span><i class="yt"></i>авто</span><span><i class="mix"></i>конфликт</span><span><i class="bad"></i>цикл</span></div>
           <div id="mapside">${mapSide(pid)}</div><div class="vdiv side" data-split="side" title="потяните, чтобы изменить ширину; двойной клик — вернуть"></div></div>`;
     }
     const sb=$('#plsearch'), keep=sb&&document.activeElement===sb, sp=sb?sb.selectionStart:0, listScroll=$('#pllist')?$('#pllist').scrollTop:0, sideY=$('#mapside')?$('#mapside').scrollTop:0;
@@ -2262,6 +2318,7 @@ async function renderPlayers(){
         if(ppClick(e)) return;
         const fold=e.target.closest('button[data-fold]'); if(fold){toggleFold(fold);return;}
         const more=e.target.closest('button[data-more]'); if(more){toggleList(more);return;}
+        const ml=e.target.closest('button[data-ml]'); if(ml){toggleManList(pid,ml.dataset.ml);return;}
         const nl=e.target.closest('button[data-nl]');
         if(nl){setListOff(pid,nl.dataset.nl,!listOff(pid,nl.dataset.nl));return;}
         const b=e.target.closest('[data-nd]'); if(!b||b.tagName==='TEXTAREA') return;
