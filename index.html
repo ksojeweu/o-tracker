@@ -190,8 +190,14 @@ td.n{text-align:center;white-space:nowrap}
 #mapside:empty+.vdiv{display:none}
 .vdiv.side{position:absolute;z-index:12;top:0;bottom:0;right:min(var(--psw,360px),calc(100% - 7px))}
 #mapside .pcard{margin:0}
-#mapside .sidetop{display:flex;align-items:center;margin-bottom:6px}
+#mapside .sidetop{position:sticky;top:-8px;z-index:3;display:flex;align-items:center;margin:-8px -8px 8px;padding:6px 14px 6px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
 #mapside .sidetop .ibtn{width:26px;height:26px}
+#mapside .sidetop .mback{width:auto;gap:6px;padding:0 8px;font-size:13px}
+#mapside .pair .shead{position:static}
+#mapside .pcard h4{display:flex;align-items:center;gap:8px}
+#mapside .pcard h4 .lvl{min-width:0}
+#mapside .pcard h4 input{width:12ch;flex:none;font-weight:400;font-size:13px}
+#mapside .pcard h4 .rmrec{margin:0 -8px 0 auto;width:26px;height:26px}
 @media(max-width:760px){.cols{grid-template-columns:1fr;grid-template-rows:35% minmax(0,1fr)}.cols>.vdiv{display:none}.plrow{flex-wrap:wrap}}
 #plist{max-height:70vh;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
 .pi{padding:6px 10px;cursor:pointer;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line)}
@@ -361,7 +367,7 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map.linking .mn .port.hot{opacity:1;fill:var(--acc)}
 .map #draft{stroke:var(--acc);stroke-width:2;stroke-dasharray:6 4;pointer-events:none}
 #mapside .drow{display:flex;align-items:center;gap:8px}
-#mapside input[type=date]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 6px}
+#mapside input[data-nd=date]{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 6px}
 #mapside .oprow{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--line)}
 #mapside .pcard .toolbar{margin:10px 0 0}
 .map marker.ok path{fill:#2a9d4a}.map marker.un path,.map marker.yt path{fill:var(--mut)}
@@ -1105,6 +1111,14 @@ const findEv=(pid,id)=>{for(const g of model(pid).pairs.values()) for(const e of
 // источники ручного мнения и их цвета
 const FROM={ytd:['описание ютуба','#e5484d'],ds:['лс в дискорде','#5865d8'],tg:['лс в тг','#54b8f0'],pl:['плейлист в ютубе','#f2c31b'],pros:['взято из DL Pros','#ffffff'],other:['другое','#30a46c']};
 const sdot=k=>`<i class="sdot" style="background:${FROM[k][1]}"></i>`;
+// «29.11.2024» или «29112024» -> «2024-11-29»; пусто -> ''; ошибка -> null
+const parseDmy=v=>{
+  if(!v.trim()) return '';
+  const m=v.trim().match(/^(\d{1,2})[.\/ -](\d{1,2})[.\/ -](\d{4})$/)||v.trim().match(/^(\d\d)(\d\d)(\d{4})$/);
+  if(!m) return null;
+  const iso=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`, d=new Date(iso);
+  return m[3]>='2013'&&!isNaN(d)&&d.toISOString().startsWith(iso)?iso:null;
+};
 const fmtD=d=>d?String(d).replace('T',' '):'без даты';
 const srcT=e=>{
   if(e.s==='y') return `${sdot('ytd')} YouTube${e.src?' ('+esc(e.src)+')':''}${e.ok?'':', не принято'}`;
@@ -1140,7 +1154,7 @@ function opFields(names,sel){
       <input type="hidden" class="pf-from"></div></div>
     <input type="text" class="po pc hidden" placeholder="что за источник (обязательно)">
     <input type="text" class="pc pv" placeholder="ссылка (необязательно)">
-    <input type="text" class="pc pcm" placeholder="комментарий (необязательно)">
+    <input type="text" class="pc pcm" aria-label="комментарий">
     <button type="button" class="ib tick" data-x="ok" aria-pressed="false" title="галочка: учитывать в итогах">${ICO.ok}</button>
     <input type="checkbox" class="pok hidden">`;
 }
@@ -1431,7 +1445,7 @@ function renderEditor(p){
       <button data-act="cmt" data-id="${id}" class="${(m.cmt.has(id)||(e&&e.c))?'act':''}" title="комментарий к уровню">💬</button>
       <button data-act="rmlvl" data-id="${id}" title="вычеркнуть этот уровень у игрока (рекорд не засчитывается)">✕</button></div>`;
     if(OPEN&&OPEN.id===id){
-      if(OPEN.panel==='cmt') h+=`<textarea class="cm" data-id="${id}" placeholder="комментарий: ${esc(p.name)} — ${esc(lname(id))}">${esc(m.cmt.get(id)||'')}</textarea>`;
+      if(OPEN.panel==='cmt') h+=`<textarea class="cm" data-id="${id}" aria-label="комментарий">${esc(m.cmt.get(id)||'')}</textarea>`;
       else h+=pairPanel(p.id,id,T,lname,OPEN.pre);
     }
     return h;
@@ -1445,7 +1459,7 @@ function renderEditor(p){
     <div class="toolbar"><button id="ed-nick" class="nick" title="открыть на вкладке «Игроки»">${esc(p.name)}</button> ${profileLink(p,'профиль ↗')}
       <button id="btn-ex">${isEx(p)?'↩ Вернуть игрока':'✕ Вычеркнуть игрока'}</button>
       ${isEx(p)?'<span class="chip unk">вычеркнут — в итогах не учитывается</span>':''}</div>
-    ${NOTE===p.id?`<textarea id="note" class="cm" placeholder="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
+    ${NOTE===p.id?`<textarea id="note" class="cm" aria-label="комментарий об игроке">${esc(getNote(p))}</textarea>`:''}
     <div id="ytblock"></div>
     <div id="nlblock"></div>
     <div id="rows" class="${isEx(p)?'exd':''}">${h}</div>
@@ -1770,7 +1784,7 @@ function edgeSvg(e,g,P,lanes={v:[],h:[]}){
     if(A.y===B.y){const l=A.x<B.x?A:B,r=A.x<B.x?B:A,y=A.y;d=`M${l.x+MW/2} ${y} L${r.x-MW/2} ${y}`;mx=(l.x+r.x)/2;my=y-6;}
     else{const U=A.y<B.y?A:B,D=A.y<B.y?B:A,y1=U.y+MH/2,y2=D.y-MH/2,dy=(y2-y1)/2,xu=U.x,xd=D.x;d=`M${xu} ${y1} C${xu} ${y1+dy} ${xd} ${y2-dy} ${xd} ${y2}`;mx=(xu+xd)/2;my=(y1+y2)/2;}
   }
-  const lab=[e.k==='eq'?'=':'',e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
+  const lab=[e.c?'💬':'',g.changed||g.bad?'⚠':'',e.ok?'✓':''].join('');
   return `<g class="${cls.join(' ')}" data-a="${e.a}" data-b="${e.b}"><path class="hit" d="${d}"/><path class="ln" d="${d}"${e.k==='gt'?` marker-end="url(#ar-${e.ok?'ok':e.s==='y'?'yt':'un'})"`:''}/>${lab?`<text class="el" x="${mx+9}" y="${my+4}">${lab}</text>`:''}</g>`;
 }
 // Лишние стрелки: если есть A→B и B→C, то A→C и так понятна по цепочке. Возвращает список без таких стрелок.
@@ -1867,7 +1881,7 @@ function playerPanel(pid){
   return `<div class="pp-player">
     <div class="phead"><b>${esc(info.name||'игрок '+pid)}</b>${links}<button type="button" class="ibtn end" data-nd="close" title="закрыть (Esc)">${ic(I_X)}</button></div>
     <div class="stat"><span>Уровней на карте</span><b>${mapNodes(pid).length}</b></div>
-    <textarea class="cm" data-nd="note" rows="1" wrap="off" placeholder="комментарий об игроке" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${esc(getNote({id:pid}))}</textarea>
+    <textarea class="cm" data-nd="note" rows="1" wrap="off" aria-label="комментарий об игроке" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">${esc(getNote({id:pid}))}</textarea>
     ${sec('new','Новое мнение',null,newOpForm(pid))}
     ${sec('lists','Списки',L.n,L.html||'<div class="empty">нет</div>',L.allBtn)}
     ${sec('ops','Мнения',ops.length,ops.map(opRow).join('')||'<div class="empty">пока нет</div>')}</div>`;
@@ -1902,15 +1916,13 @@ function nodePanel(pid,id){
   const m=model(pid), n=mapNodes(pid).find(x=>x.id===id); if(!n) return '';
   const vu=safeUrl(n.video), rel=[...m.pairs.values()].filter(g=>g.eff&&(g.a===id||g.b===id));
   const own=m.dt.get(id), auto=String((PLVD[pid]||{})[id]||'').slice(0,10);
-  return `<div class="pcard"><h4>${esc(catName(id))}${n.pct!=null&&n.pct<100?` (${n.pct}%)`:''}${vu?` <a href="${esc(vu)}" target="_blank" rel="noopener noreferrer">видео ▶</a>`:''}</h4>
-    <div class="sub">Дата прохождения</div>
-    <div class="drow"><input type="date" data-nd="date" value="${esc(own||auto)}">
-      <small class="mut">${own?'вручную':auto?'из видео':'неизвестна'}</small>
-      ${own?`<button class="ib" data-nd="nodate" title="убрать ручную дату">${ICO.back}</button>`:''}</div>
-    <div class="sub">Комментарий</div>
-    <textarea class="cm" data-nd="cmt" placeholder="комментарий к уровню у этого игрока">${esc(m.cmt.get(id)||'')}</textarea>
-    <div class="sub">Мнения об этом уровне (${rel.length})</div>${rel.map(opRow).join('')||'<div class="mut">пока нет</div>'}
-    <div class="toolbar"><button data-nd="rm">${m.rm.has(id)?'Вернуть рекорд':'Убрать рекорд (не засчитывать)'}</button></div></div>`;
+  const gone=m.rm.has(id), rmTitle=gone?'Вернуть рекорд':'Убрать рекорд (не засчитывать)';
+  const title=esc(catName(id))+(n.pct!=null&&n.pct<100?` (${n.pct}%)`:'');
+  const date=own||auto, shown=date?date.split('-').reverse().join('.'):'';
+  return `<div class="pcard"><h4>${vu?`<a class="lvl" href="${esc(vu)}" target="_blank" rel="noopener noreferrer" title="открыть видео">${title}</a>`:`<span class="lvl">${title}</span>`}
+      <input type="text" inputmode="numeric" data-nd="date" value="${esc(shown)}" placeholder="дд.мм.гггг" maxlength="10" aria-label="дата прохождения" title="дата прохождения: ${own?'вручную':auto?'из видео':'неизвестна'}">${own?`<button type="button" class="ib" data-nd="nodate" title="убрать ручную дату">${ICO.back}</button>`:''}<button type="button" class="ibtn rmrec" data-nd="rm" title="${rmTitle}" aria-label="${rmTitle}">${ic(gone?I_UNDO:I_X,16)}</button></h4>
+    <textarea class="cm" data-nd="cmt" aria-label="комментарий">${esc(m.cmt.get(id)||'')}</textarea>
+    <div class="sub">Мнения об этом уровне (${rel.length})</div>${rel.map(opRow).join('')||'<div class="mut">пока нет</div>'}</div>`;
 }
 const MAPHELP='Выше — сложнее, равные стоят рядом; высота без линий ничего не значит. Потяните за уровень, чтобы передвинуть (выше более сложного не поднять), за рамку двигается весь блок. За точку на уровне — новое мнение: верх и низ «сложнее», бока «равны». Клик — панель. Ctrl+Z — отменить, Esc — закрыть. Колесо — прокрутка (Shift — вбок), Ctrl+колесо или +/− — масштаб, фон — сдвиг.';
 let HELPOPEN=false;
@@ -1918,7 +1930,7 @@ function mapSide(pid){
   if(!MAPSEL||MAPSEL.kind==='draft') return '';
   const x=`<button type="button" class="ibtn big end" data-nd="close" title="закрыть (Esc)">${ic(I_X,16)}</button>`;
   if(MAPSEL.kind==='player') return playerPanel(pid);
-  const top=`<div class="sidetop"><button type="button" class="ibtn big" data-nd="back" title="к игроку" aria-label="к игроку">${ic('M13 8H3M7 4L3 8l4 4',16)}</button>${x}</div>`;
+  const top=`<div class="sidetop"><button type="button" class="ibtn mback" data-nd="back" title="перейти на игрока">${ic('M13 8H3M7 4L3 8l4 4',16)}<span>к игроку</span></button>${x}</div>`;
   if(MAPSEL.kind==='node') return top+nodePanel(pid,MAPSEL.id);
   return top+pairPanel(pid,MAPSEL.a,MAPSEL.b,catName,MAPSEL.pre);
 }
@@ -1951,10 +1963,11 @@ function bindMap(pid,player){
   const svg=$('#mapsvg'); if(!svg) return;
   const g=$('#mapg'), st=MAPST[pid], V=MAPV[pid]??=startView(pid,svg.clientWidth||900,svg.clientHeight||560);
   // края карты: нельзя уехать от содержимого и бесконечно менять масштаб
+  const limitK=k=>{const fk=fitView(pid,svg.clientWidth||900,svg.clientHeight||560).k; return Math.max(fk*.6,Math.min(Math.max(2.5,fk),k));};
   const apply=()=>{
     const W=svg.clientWidth||900, H=svg.clientHeight||560, B=mapBounds(pid), pad=40;
     if(B){
-      const fk=fitView(pid,W,H).k; V.k=Math.max(fk*.6,Math.min(Math.max(2.5,fk),V.k));
+      V.k=limitK(V.k);
       const m=Math.min(W,H)*.3;   // эта часть окна всегда занята картой: двигать можно в любую сторону, но улететь далеко нельзя
       V.tx=Math.max(m-B.x1*V.k,Math.min(W-m-B.x0*V.k,V.tx));
       V.ty=Math.max(m-B.y1*V.k,Math.min(H-m-B.y0*V.k,V.ty));
@@ -1996,7 +2009,7 @@ function bindMap(pid,player){
     MAPRO.observe(svg); const m=$('#mapside'); if(m) MAPRO.observe(m);
   }
   if(MAPSEL) settle();
-  const zoom=(f,px,py)=>{const k2=V.k*f;V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
+  const zoom=(f,px,py)=>{const k2=limitK(V.k*f);V.tx=px-(px-V.tx)*(k2/V.k);V.ty=py-(py-V.ty)*(k2/V.k);V.k=k2;apply();};
   svg.addEventListener('wheel',e=>{
     e.preventDefault();
     const u=e.deltaMode===1?33:e.deltaMode===2?400:1, dy=(e.deltaY||e.deltaX)*u;
@@ -2196,7 +2209,7 @@ async function renderPlayers(){
     let detail='<p class="hint" style="padding:12px">Найдите игрока по нику слева.</p>';
     if(pid!=null){
       const info=PLINFO[PLSEL], nm=OPS.players&&OPS.players[pid]||'';
-      detail=`<div class="plrow"><h3><button type="button" id="pl-nick" class="nick pnick" title="скопировать ник">${esc(info.name)}</button></h3><span class="notewrap${nm?'':' hidden'}"><textarea id="plnote" class="cm" rows="1" placeholder="комментарий об игроке">${esc(nm)}</textarea></span><button type="button" id="pl-cfg" class="${MAPSEL?.kind==='player'?'act':''}" title="настройки игрока" aria-label="настройки игрока">${ic(I_GEAR,16)}</button></div>
+      detail=`<div class="plrow"><h3><button type="button" id="pl-nick" class="nick pnick" title="скопировать ник">${esc(info.name)}</button></h3><span class="notewrap${nm?'':' hidden'}"><textarea id="plnote" class="cm" rows="1" aria-label="комментарий об игроке">${esc(nm)}</textarea></span><button type="button" id="pl-cfg" class="${MAPSEL?.kind==='player'?'act':''}" title="настройки игрока" aria-label="настройки игрока">${ic(I_GEAR,16)}</button></div>
         <div class="mapwrap"><svg id="mapsvg" class="map">${mapSvg(pid)}</svg>
           <div class="ovl zoom"><button id="mz-findbtn" title="найти уровень">${mi('M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.5 10.5L14 14')}</button><button id="mz-redo" title="разложить заново (забыть свою расстановку)">${mi('M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.5v3h-3')}</button><input type="search" id="mz-find" class="${FINDOPEN?'':'hidden'}" placeholder="найти уровень (Enter — следующий)" value="${esc(MAPFIND)}">
             <button id="mz-in" title="крупнее">+</button><button id="mz-out" title="мельче">−</button><button id="mz-fit" title="вписать всю карту"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9"/></svg></button></div>
@@ -2261,7 +2274,9 @@ async function renderPlayers(){
         else if(act==='back') mapGo(pid,{kind:'player'});
       };
       $('#mapside').onchange=e=>{const t=e.target.closest('input[data-nd=date]');
-        if(t&&MAPSEL&&MAPSEL.kind==='node'&&(!t.value||t.value>='2013')) setDt(pid,MAPSEL.id,t.value);};   // пока год печатают, там бывает 0002
+        if(!t||!MAPSEL||MAPSEL.kind!=='node') return;
+        const iso=parseDmy(t.value);
+        if(iso===null) t.value=t.defaultValue; else setDt(pid,MAPSEL.id,iso);};
       $('#mapside').oninput=e=>{
         if(e.target.matches('textarea[data-nd=note]')){
           const v=e.target.value, h=$('#plnote'); setNote({id:pid},v); h.value=v; h.parentElement.classList.toggle('hidden',!v.trim()); return;}const t=e.target.closest('textarea[data-nd=cmt]');if(t&&MAPSEL&&MAPSEL.kind==='node') setCm(pid,MAPSEL.id,t.value);};
