@@ -4,7 +4,7 @@
 <title>o-tracker</title>
 <style>
 :root{color-scheme:dark;--bg:#18181b;--fg:#ececf0;--mut:#9a9aa3;--card:#232328;--line:#3a3a42;--acc:#818cf8;
---up:#f87171;--upbg:#4a1d20;--down:#4ade80;--downbg:#14351f;--warn:#fdba74;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}
+--up:#f87171;--upbg:#4a1d20;--down:#4ade80;--downbg:#14351f;--warn:#fdba74;--cycle:#f0262b;--unk:#c4c4cc;--unkbg:#3a3a42;--tgt:#3f3515}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:13px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
@@ -195,7 +195,7 @@ td.n{text-align:center;white-space:nowrap}
 .legend{left:8px;bottom:8px;padding:4px 10px;display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mut);max-width:calc(100% - 190px)}
 .mapwrap:has(#mapside:not(:empty)) .legend{max-width:calc(100% - min(var(--psw,360px),100%) - 190px)}
 .legend i{display:inline-block;width:20px;border-top:2px solid var(--mut);vertical-align:middle;margin-right:5px}
-.legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.mix{border-color:color-mix(in srgb,var(--up) 60%,var(--mut))}.legend i.bad{border-color:var(--warn)}
+.legend i.ok{border-top:3px solid #2a9d4a}.legend i.yt{border-top-style:dashed}.legend i.mix{border-color:var(--warn)}.legend i.bad{border-color:var(--cycle)}
 #mapside{position:absolute;z-index:11;top:0;right:0;bottom:0;width:min(var(--psw,360px),100%);overflow:auto;background:var(--bg);border-left:1px solid var(--line);padding:8px}
 #mapside:empty{display:none}
 #mapside:empty+.vdiv{display:none}
@@ -373,21 +373,21 @@ time.sd{font-weight:700;font-variant-numeric:tabular-nums}
 .map .me.ok .ln{stroke:#2a9d4a;stroke-width:3.6}
 .map .me.auto .ln{stroke-dasharray:3 5;opacity:.85}
 .map .me.auto.ok .ln{stroke-dasharray:5 6;opacity:1}
-.map .me.mix .ln{stroke:color-mix(in srgb,var(--up) 60%,var(--mut));opacity:1}
-.map .me.bad .ln{stroke:var(--warn)}
-.map .ar.mix path{fill:color-mix(in srgb,var(--up) 60%,var(--mut))}
-.map .ar.bad path{fill:var(--warn)}
-.pwarn.mix{color:color-mix(in srgb,var(--up) 75%,var(--mut))}
+.map .me.mix .ln{stroke:var(--warn);opacity:1}
+.map .me.bad .ln{stroke:var(--cycle)}
+.map .ar.mix path{fill:var(--warn)}
+.map .ar.bad path{fill:var(--cycle)}
+.pwarn.mix{color:var(--warn)}.pwarn.bad{color:var(--cycle)}
 .map .me.sel .ln{stroke:var(--acc);stroke-width:4.2}
-.map .me.sel.bad .ln{stroke:var(--warn)}
+.map .me.sel.bad .ln{stroke:var(--cycle)}
 .map .me.cyc .ln{stroke:var(--acc);stroke-width:4.2}
 .map .ar.cyc path{fill:var(--acc)}
-.cycbox{margin:0 0 10px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;background:color-mix(in srgb,var(--warn) 9%,transparent)}
-.cycbox b{color:var(--warn)}
+.cycbox{margin:0 0 10px;padding:8px 10px;border:1px solid var(--cycle);border-radius:6px;background:color-mix(in srgb,var(--cycle) 9%,transparent)}
+.cycbox b{color:var(--cycle)}
 .cycbox p{margin:2px 0 4px;font-size:12px;color:var(--mut)}
 .cycbox ol{margin:0;padding-left:20px}
 .cycbox li{padding:1px 0}
-.cycbox li.bad{list-style:none;margin-left:-20px;color:var(--warn)}
+.cycbox li.bad{list-style:none;margin-left:-20px;color:var(--cycle)}
 .map .me.ghost{opacity:.45}
 .map .me.ghost:hover{opacity:1}
 .map .el{fill:var(--fg);font-size:13px;text-anchor:start;pointer-events:none;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}
@@ -1346,7 +1346,7 @@ function pairPanel(pid,a,b,nm,pre){
   const warn=g&&g.bad?'цикл: противоречит другим мнениям':g&&g.newer?'есть новое мнение без галочки':g&&g.changed?'конфликт: мнения расходятся':'';
   return `<div class="pp pair" data-p="${pid}" data-a="${a}" data-b="${b}">
     <div class="vsnow"><span>${esc(nm(a))}</span><b title="по мнениям сейчас">${now}</b><span>${esc(nm(b))}</span></div>
-    ${warn?`<div class="pwarn${!g.bad&&!g.newer?' mix':''}">${warn}</div>`:''}
+    ${warn?`<div class="pwarn${g.bad?' bad':!g.newer?' mix':''}">${warn}</div>`:''}
     <div class="shead"><span>История</span><em>${all.length}</em></div>${hist}
     <details class="pnew"${pre?' open':''}><summary class="shead">${NEWICO}<span>Новое мнение</span></summary>
       <div class="cmp">${opFields([nm(a),nm(b)],pre)}
